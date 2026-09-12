@@ -145,7 +145,7 @@ async def check_database() -> list[Check]:
             Check("pgvector", "pass" if vector else "fail", "pgvector extension is installed." if vector else "Apply the database migrations."),
             Check("corpus", "pass" if corpus_ok else "fail", f"Found {counts.chunks} chunks, {counts.sections} sections and {counts.chapters} chapters; expected 108/31/27."),
             Check("database_privacy", "pass" if private else "fail", "Application tables have row-level security enabled." if private else "Apply the cloud privacy migration; every application table needs row-level security."),
-            Check("schema_revision", "pass" if revision == "0002_private_cloud" else "fail", "Expected schema revision: 0002_private_cloud."),
+            Check("schema_revision", "pass" if revision == "0003_fk_indexes" else "fail", "Expected schema revision: 0003_fk_indexes."),
             Check("database_size", "info", f"Current database size: {database_bytes / (1024 * 1024):.1f} MiB. Confirm billable usage in Supabase's dashboard."),
         ]
     except Exception:
