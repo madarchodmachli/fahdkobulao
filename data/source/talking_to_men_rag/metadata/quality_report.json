@@ -1,0 +1,21 @@
+{
+  "status": "passed",
+  "source_pages": 166,
+  "extracted_blocks": 2048,
+  "accounted_blocks_from_foreword": 2046,
+  "sections": 31,
+  "chapters": 27,
+  "chunks": 108,
+  "max_chunk_words": 520,
+  "min_chunk_words": 106,
+  "average_chunk_words": 442.2,
+  "unique_chunk_ids": 108,
+  "source_sha256": "7638437990e765274ef010ecc69c47f342705d1bf340ddc8850ec8ddcdb0820d",
+  "checks": [
+    "27 sequential chapter markers found",
+    "all blocks from Foreword through final page accounted for exactly once as heading/title/body",
+    "all chunks <= 520 words",
+    "all page ranges within source PDF",
+    "all chunk IDs unique"
+  ]
+}

@@ -1,0 +1,32 @@
+section_order,section_id,section_type,display_title,chapter_number,part_number,part_title,part_heading_explicit,page_start,page_end,word_count,token_count_estimate,document_path
+1,foreword,foreword,Foreword,,,,,2,3,459,610,documents/00-foreword.md
+2,introduction,introduction,Introduction,,,,,3,7,958,1274,documents/00-introduction.md
+3,chapter-01,chapter,Chapter 1: Why Hot and Cold Feels Addictive,1,1,Your Brain,False,7,10,933,1241,documents/01-why-hot-and-cold-feels-addictive.md
+4,chapter-02,chapter,Chapter 2: What His Inconsistency Is Doing to Your Brain,2,1,Your Brain,False,11,13,664,883,documents/02-what-his-inconsistency-is-doing-to-your-brain.md
+5,chapter-03,chapter,Chapter 3: The One Rule That Stops the Chase Instantly,3,1,Your Brain,False,13,16,584,777,documents/03-the-one-rule-that-stops-the-chase-instantly.md
+6,part-02-introduction,part_introduction,Part 2: What Talking Is Really For,,2,What Talking Is Really For,True,16,17,146,194,documents/part-02-introduction-what-talking-is-really-for.md
+7,chapter-04,chapter,Chapter 4: Why Saying the Right Thing Hasn’t Worked,4,2,What Talking Is Really For,True,17,19,559,743,documents/04-why-saying-the-right-thing-hasnt-worked.md
+8,chapter-05,chapter,"Chapter 5: Talking as Information, Not Connection",5,2,What Talking Is Really For,True,19,23,780,1037,documents/05-talking-as-information-not-connection.md
+9,chapter-06,chapter,Chapter 6: How Men Reveal Intent Without Meaning To,6,2,What Talking Is Really For,True,23,26,715,951,documents/06-how-men-reveal-intent-without-meaning-to.md
+10,part-03-introduction,part_introduction,Part 3: Early Conversations That Sort Fast,,3,Early Conversations That Sort Fast,True,26,26,143,190,documents/part-03-introduction-early-conversations-that-sort-fast.md
+11,chapter-07,chapter,Chapter 7: How to Speak So His Effort Becomes Obvious,7,3,Early Conversations That Sort Fast,True,26,30,735,978,documents/07-how-to-speak-so-his-effort-becomes-obvious.md
+12,chapter-08,chapter,Chapter 8: Interest vs Availability — The Difference That Matters,8,3,Early Conversations That Sort Fast,True,30,34,684,910,documents/08-interest-vs-availability-the-difference-that-matters.md
+13,chapter-09,chapter,Chapter 9: The Conversation That Saves You Months,9,3,Early Conversations That Sort Fast,True,34,36,718,955,documents/09-the-conversation-that-saves-you-months.md
+14,chapter-10,chapter,Chapter 10: Why Texting Rewards Bad Behavior,10,3,Early Conversations That Sort Fast,True,36,40,755,1004,documents/10-why-texting-rewards-bad-behavior.md
+15,chapter-11,chapter,Chapter 11: When Silence Is the Correct Response,11,3,Early Conversations That Sort Fast,True,40,44,717,954,documents/11-when-silence-is-the-correct-response.md
+16,chapter-12,chapter,Chapter 12: The Texts That Expose Him Fast,12,4,The Script Section,False,44,51,1310,1742,documents/12-the-texts-that-expose-him-fast.md
+17,chapter-13,chapter,Chapter 13: The First Interactions With Him,13,4,The Script Section,False,51,58,2014,2679,documents/13-the-first-interactions-with-him.md
+18,chapter-14,chapter,Chapter 14: Deep Conversations,14,4,The Script Section,False,59,69,2207,2935,documents/14-deep-conversations.md
+19,chapter-15,chapter,Chapter 15: Sexy Time,15,4,The Script Section,False,69,73,1455,1935,documents/15-sexy-time.md
+20,chapter-16,chapter,Chapter 16: Arguing and Conflict,16,4,The Script Section,False,74,79,1445,1922,documents/16-arguing-and-conflict.md
+21,chapter-17,chapter,"Chapter 17: No Contact, Distance, and Silence",17,4,The Script Section,False,79,87,1640,2181,documents/17-no-contact-distance-and-silence.md
+22,chapter-18,chapter,Chapter 18: The Guilt of Not Saying Something,18,4,The Script Section,False,87,93,1367,1818,documents/18-the-guilt-of-not-saying-something.md
+23,chapter-19,chapter,"Chapter 19: How Do I Speak Up Without Sounding Needy, Mean, or “Too Much”?",19,4,The Script Section,False,93,100,1369,1821,documents/19-how-do-i-speak-up-without-sounding-needy-mean-or-too-much.md
+24,chapter-20,chapter,Chapter 20: How Do I Talk So He Opens Up Without Me Becoming His Therapist?,20,4,The Script Section,False,100,109,2603,3462,documents/20-how-do-i-talk-so-he-opens-up-without-me-becoming-his-therapist.md
+25,chapter-21,chapter,Chapter 21: How Do I Ask Where I Stand Without Killing the Vibe?,21,4,The Script Section,False,109,119,3232,4299,documents/21-how-do-i-ask-where-i-stand-without-killing-the-vibe.md
+26,chapter-22,chapter,"Chapter 22: How Do I Handle ""Come Over"" and Low-Effort Invites?",22,4,The Script Section,False,120,130,2923,3888,documents/22-how-do-i-handle-come-over-and-low-effort-invites.md
+27,chapter-23,chapter,"Chapter 23: How Do I Respond When He Cancels, Fades, or Breadcrumbs?",23,4,The Script Section,False,130,137,2001,2661,documents/23-how-do-i-respond-when-he-cancels-fades-or-breadcrumbs.md
+28,chapter-24,chapter,Chapter 24: What Do I Actually Say on a First Date?,24,4,The Script Section,False,137,144,1804,2399,documents/24-what-do-i-actually-say-on-a-first-date.md
+29,chapter-25,chapter,Chapter 25: How Do I Handle Long Distance Without Losing Myself?,25,4,The Script Section,False,144,152,1942,2583,documents/25-how-do-i-handle-long-distance-without-losing-myself.md
+30,chapter-26,chapter,Chapter 26: What Do I Do When He Acts Like a Boyfriend But Won't Commit?,26,4,The Script Section,False,152,159,1908,2538,documents/26-what-do-i-do-when-he-acts-like-a-boyfriend-but-won-t-commit.md
+31,chapter-27,chapter,Chapter 27: How Do I Know I'm Safe With Him?,27,4,The Script Section,False,159,166,1829,2433,documents/27-how-do-i-know-i-m-safe-with-him.md

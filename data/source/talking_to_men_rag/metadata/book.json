@@ -1,0 +1,23 @@
+{
+  "book_id": "talking-to-men-joao-nogueira",
+  "title": "Talking To Men",
+  "author": "Joao Nogueira",
+  "source_file": "Talking To Men(7).pdf",
+  "source_sha256": "7638437990e765274ef010ecc69c47f342705d1bf340ddc8850ec8ddcdb0820d",
+  "source_pages": 166,
+  "section_count": 31,
+  "chapter_count": 27,
+  "chunk_count": 108,
+  "chunking": {
+    "strategy": "paragraph-aware sliding window",
+    "max_words": 520,
+    "overlap_target_words": 80,
+    "token_count_field": "estimated as word_count * 1.33; retokenize with the embedding model tokenizer before enforcing hard token limits"
+  },
+  "structure_notes": [
+    "Part II and Part III headings are explicit in the source.",
+    "Part I and Part IV labels are inferred from the four-part description in the Introduction because those headings are not printed as standalone body headings.",
+    "Part IV is assigned from Chapter 12 onward, where the book switches into scenario/script examples.",
+    "Chapter boundaries are split at heading positions, including headings that begin mid-page."
+  ]
+}
