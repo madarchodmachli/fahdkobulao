@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1e463b">
+  <meta name="description" content="Your private workspace for thoughtful, source-grounded Roman Urdu adaptations.">
+  <title>Roman Urdu Studio</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to workspace</a>
+  <div id="auth-screen" class="auth-screen" hidden>
+    <div class="auth-art" aria-hidden="true"><div class="auth-word">Words travel.<br>Meaning stays.</div><div class="auth-art-note">A more familiar way to read.</div></div>
+    <div class="auth-content">
+      <a class="brand auth-brand" href="/"><span class="brand-mark">ru<span>·</span></span><span>Roman Urdu<span class="brand-sub">STUDIO</span></span></a>
+      <span class="eyebrow">YOUR PRIVATE WORKSPACE</span>
+      <h1 id="auth-title">Welcome back.</h1>
+      <p id="auth-description" class="muted">Enter your workspace password to continue.</p>
+      <form id="login-form">
+        <label for="password">Workspace password</label>
+        <input id="password" type="password" autocomplete="current-password" required placeholder="Enter your password">
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+        <button id="login-button" class="button primary full" type="submit">Open workspace <span aria-hidden="true">↗</span></button>
+      </form>
+      <div id="auth-setup" class="notice" hidden>Complete the owner access settings in your deployment environment, then redeploy. Your database and model credentials stay on the server.</div>
+      <button id="auth-retry" class="button secondary" type="button" hidden>Check connection again</button>
+      <p class="auth-footnote">A personal studio. One owner. Your work, in one place.</p>
+    </div>
+  </div>
+
+  <div id="workspace" class="app-shell" hidden>
+    <button id="mobile-scrim" class="mobile-scrim" aria-label="Close navigation" hidden></button>
+    <aside id="sidebar" class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#adapt"><span class="brand-mark">ru<span>·</span></span><span>Roman Urdu<span class="brand-sub">STUDIO</span></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav>
+        <button class="nav-item active" data-page="adapt" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6L16 3Z M13 6l5 5 M3 21l4-4"/></svg>Adapt<span class="nav-shortcut">↗</span></button>
+        <button class="nav-item" data-page="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5v16H4z M10 4h5v16h-5z M17 4l4-1 4 16-4 1z" transform="translate(-1 0)"/></svg>Library</button>
+        <button class="nav-item" data-page="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7v15H3z M14 5h7v15h-7z M7 2v3 M17 2v3"/></svg>Compare models</button>
+        <button class="nav-item" data-page="usage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10 M12 20V4 M20 20v-7 M2 21h20"/></svg>Usage</button>
+      </nav>
+      <div class="sidebar-source"><span class="tiny-label">ON YOUR BOOKSHELF</span><div class="mini-book" aria-hidden="true"><span>TALKING<br>TO MEN</span><i>THE SOURCE COLLECTION</i></div><strong>Talking to Men</strong><span id="sidebar-corpus" class="small muted">Connecting to your library…</span><button class="text-button" data-page="library">Explore the source <span aria-hidden="true">→</span></button></div>
+      <div class="sidebar-bottom"><button class="nav-item" data-page="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3 1-1h4l1 4 4 1 2 4-3 3 1 4-4 2-3-2-4 1-3-3 1-4-2-3 2-4 4 1Z"/><circle cx="12" cy="12" r="3"/></svg>Settings & API</button><div class="owner-row"><span class="owner-avatar">Y</span><div><strong>Your workspace</strong><span>Personal edition</span></div><button id="logout" class="icon-button" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5 M14 8l4 4-4 4 M8 12h10"/></svg></button></div></div>
+    </aside>
+
+    <main id="main" class="main" tabindex="-1">
+      <header class="topbar"><div class="breadcrumbs"><button id="mobile-menu" class="icon-button" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18 M3 12h18 M3 18h18"/></svg></button><span>Workspace</span><span class="breadcrumb-divider">/</span><strong id="breadcrumb-page">Adapt</strong></div><div class="topbar-right"><span id="connection-status" class="connection"><span class="status-dot pending"></span>Connecting</span><span class="private-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/></svg>Private studio</span></div></header>
+      <div class="page-container">
+        <div id="global-notice" class="notice global-notice" role="status" hidden></div>
+
+        <section id="page-adapt" class="page" aria-labelledby="adapt-title">
+          <div class="page-heading"><div><span class="eyebrow">A LITTLE CLOSER TO HOME</span><h1 id="adapt-title">Meaning, in your own words.</h1><p>Turn the ideas in <em>Talking to Men</em> into natural, thoughtful Roman Urdu.</p></div><span class="heading-edition">01 <span>/ THE STUDIO</span></span></div>
+          <div class="adapt-layout">
+            <form id="adapt-form" class="panel control-panel">
+              <div class="panel-heading"><h2>Create an adaptation</h2><span class="step-label">MAKE IT YOURS</span></div>
+              <fieldset class="mode-selector"><legend class="sr-only">Choose source mode</legend><label><input type="radio" name="adapt-mode" value="section" checked><span>Book section</span></label><label><input type="radio" name="adapt-mode" value="scenario"><span>A situation</span></label></fieldset>
+              <div id="adapt-section-field" class="field"><label for="adapt-section">Choose a section</label><select id="adapt-section" required disabled><option value="">Loading sections…</option></select><p id="section-description" class="field-hint">Original order. Original context.</p></div>
+              <div id="adapt-scenario-field" class="field" hidden><label for="adapt-scenario">What's the situation?</label><textarea id="adapt-scenario" rows="4" maxlength="6000" placeholder="For example, finding a calmer way to talk through a disagreement."></textarea><p class="field-hint">Relevant passages will be selected from the book.</p></div>
+              <div class="field"><label for="adapt-profile">Voice & cultural context</label><select id="adapt-profile" disabled><option value="">Loading profiles…</option></select><p id="profile-description" class="field-hint">Choose how the adaptation should feel.</p></div>
+              <div class="field"><label for="adapt-model">Generation model</label><select id="adapt-model" disabled><option value="">Checking available models…</option></select></div>
+              <div class="field"><label for="adapt-instruction">A little direction <span class="optional">OPTIONAL</span></label><textarea id="adapt-instruction" rows="3" maxlength="4000" placeholder="e.g. Keep the tone warm and the sentences short."></textarea></div>
+              <div id="model-notice" class="inline-notice" hidden></div>
+              <button id="generate-button" type="submit" class="button primary full" disabled><span>Generate adaptation</span><span aria-hidden="true">↗</span></button>
+              <p class="generation-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z M8 12l3 3 5-6"/></svg>Source grounded. Language checked.</p>
+            </form>
+            <section class="panel output-panel" aria-label="Adaptation output">
+              <div class="output-toolbar"><div class="output-tab"><span class="status-dot"></span>Your adaptation</div><span class="tiny-label">ROMAN URDU · LATIN SCRIPT</span></div>
+              <div id="adapt-output" class="output-content" aria-live="polite"><div class="empty-output"><div class="editorial-glyph" aria-hidden="true"><span>aa</span><i>→</i><span>alif</span></div><span class="eyebrow">FROM THE PAGE, TO YOUR WORLD</span><h2>A new way into<br>a familiar idea.</h2><p>Choose a section or describe a situation.<br>Your adaptation will appear here, with a clear<br>connection back to its source.</p><div class="empty-steps"><span><b>01</b> Choose</span><span><b>02</b> Adapt</span><span><b>03</b> Take it further</span></div></div></div>
+              <div class="output-footer"><span>Built for reading. Ready for your next workflow.</span><button class="text-button" data-page="settings">Explore the API <span aria-hidden="true">↗</span></button></div>
+            </section>
+          </div>
+          <div class="principles"><div><span class="principle-number">01</span><p><strong>The idea stays intact.</strong><span>Adapted from your source, with paragraph-level references.</span></p></div><div><span class="principle-number">02</span><p><strong>The language feels natural.</strong><span>Checked for script, vocabulary, and consistency.</span></p></div><div><span class="principle-number">03</span><p><strong>Your work travels well.</strong><span>Copy, download, or retrieve a saved result through the API.</span></p></div></div>
+        </section>
+
+        <section id="page-library" class="page" aria-labelledby="library-title" hidden>
+          <div class="page-heading"><div><span class="eyebrow">A PLACE FOR EVERY IDEA</span><h1 id="library-title">Your reading room.</h1><p>Explore the original collection and return to your saved adaptations.</p></div><button id="library-refresh" class="button secondary">Refresh library</button></div>
+          <div class="tab-bar" role="tablist" aria-label="Library content"><button id="source-tab" class="tab active" role="tab" aria-selected="true" aria-controls="source-library">Source collection</button><button id="history-tab" class="tab" role="tab" aria-selected="false" aria-controls="run-library" tabindex="-1">Adaptation history</button></div>
+          <div id="source-library" role="tabpanel" aria-labelledby="source-tab"><div class="collection-heading"><div><h2>Talking to Men</h2><p id="collection-summary" class="muted">Connecting to the source collection…</p></div><label class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg><span class="sr-only">Search sections</span><input id="section-search" type="search" placeholder="Find a section…"></label></div><div id="section-list" class="section-list"><p class="muted">Loading source collection…</p></div></div>
+          <div id="run-library" role="tabpanel" aria-labelledby="history-tab" hidden><div class="collection-heading"><div><h2>Saved adaptations</h2><p class="muted">Every run, including any that need attention.</p></div><label class="filter-field"><span class="sr-only">Filter runs by status</span><select id="history-filter"><option value="">All statuses</option><option value="completed">Completed</option><option value="validation_failed">Needs review</option><option value="provider_failed">Provider failed</option><option value="failed">Failed</option></select></label></div><div id="history-list" class="run-list"></div><button id="history-more" class="button secondary" hidden>Load more</button></div>
+        </section>
+
+        <section id="page-compare" class="page" aria-labelledby="compare-title" hidden>
+          <div class="page-heading"><div><span class="eyebrow">SAME IDEA. DIFFERENT VOICES.</span><h1 id="compare-title">Find the right expression.</h1><p>Compare models using the same source passages and cultural context.</p></div></div>
+          <form id="compare-form" class="panel compare-form"><div class="compare-fields"><div class="field"><label for="compare-mode">Source</label><select id="compare-mode"><option value="section">Book section</option><option value="scenario">A situation</option></select></div><div id="compare-section-field" class="field"><label for="compare-section">Section</label><select id="compare-section" disabled></select></div><div class="field"><label for="compare-profile">Voice & cultural context</label><select id="compare-profile" disabled></select></div></div><div id="compare-scenario-field" class="field" hidden><label for="compare-scenario">Describe the situation</label><textarea id="compare-scenario" rows="3" maxlength="6000"></textarea></div><div class="field"><label for="compare-instruction">A little direction <span class="optional">OPTIONAL</span></label><input id="compare-instruction" maxlength="4000" placeholder="Give both models the same instruction."></div><fieldset class="model-choices"><legend>Choose at least two models</legend><div id="compare-models"></div></fieldset><div class="compare-submit"><p id="compare-note" class="field-hint">Each selected model uses a separate generation request.</p><button id="compare-button" class="button primary" type="submit" disabled>Compare adaptations <span aria-hidden="true">↗</span></button></div></form>
+          <div id="compare-output" aria-live="polite"><div class="quiet-empty"><span class="quiet-symbol" aria-hidden="true">↔</span><h2>A thoughtful second opinion.</h2><p>Your model results will appear side by side here.</p></div></div>
+        </section>
+
+        <section id="page-usage" class="page" aria-labelledby="usage-title" hidden>
+          <div class="page-heading"><div><span class="eyebrow">KEEP AN EYE ON THE DETAILS</span><h1 id="usage-title">A little perspective.</h1><p>See your activity, language checks, and estimated model usage.</p></div><button id="usage-refresh" class="button secondary">Refresh usage</button></div>
+          <div id="usage-content"><div class="quiet-empty"><p>Loading usage…</p></div></div><p class="usage-footnote">Provider costs may differ from estimates. Hosting and database quotas are managed in their own dashboards. Refreshes every 30 seconds while this page is visible.</p>
+        </section>
+
+        <section id="page-settings" class="page" aria-labelledby="settings-title" hidden>
+          <div class="page-heading"><div><span class="eyebrow">THE STUDIO, YOUR WAY</span><h1 id="settings-title">Make it work for you.</h1><p>Manage your language preferences, models, and connections to other workflows.</p></div><button id="settings-refresh" class="button secondary">Refresh settings</button></div>
+          <div class="settings-grid"><div class="settings-primary"><section class="panel settings-panel"><div class="panel-heading"><h2>Models & connections</h2><span class="tiny-label">SERVER MANAGED</span></div><div id="settings-models"><p class="muted">Loading model status…</p></div><p class="field-hint">Model IDs and API keys are configured in your deployment environment. Connection tests may use provider tokens.</p></section>
+          <form id="profile-form" class="panel settings-panel"><h2>Voice & cultural context</h2><div class="field"><label for="settings-profile">Profile</label><select id="settings-profile"></select></div><div class="field"><label for="settings-profile-description">Description</label><textarea id="settings-profile-description" rows="2"></textarea></div><details class="advanced"><summary>Advanced profile rules</summary><div class="field"><label for="settings-profile-rules">Rules (JSON)</label><textarea id="settings-profile-rules" class="code-input" rows="10" spellcheck="false"></textarea></div><label class="checkbox-label"><input id="settings-profile-enabled" type="checkbox">Available for new adaptations</label></details><button class="button secondary" type="submit">Save profile</button></form>
+          <form id="validation-form" class="panel settings-panel"><h2>Language checks</h2><p class="muted">Choose how much English is allowed in an adaptation.</p><div class="split-fields"><div class="field"><label for="english-ratio">Maximum English ratio</label><input id="english-ratio" type="number" min="0" max="1" step="0.01" required><p class="field-hint">0.25 means 25% of words.</p></div><div class="field"><label for="english-words">Consecutive English words</label><input id="english-words" type="number" min="0" max="50" step="1" required></div></div><button class="button secondary" type="submit">Save language checks</button></form>
+          <form id="glossary-form" class="panel settings-panel"><h2>Roman Urdu glossary</h2><p class="muted">Keep spelling and terminology consistent across your work.</p><details class="advanced"><summary>Edit glossary</summary><div class="field"><label for="glossary-json">Glossary (JSON)</label><textarea id="glossary-json" class="code-input" rows="15" spellcheck="false"></textarea></div><button class="button secondary" type="submit">Save glossary</button></details></form></div>
+          <div class="settings-secondary"><section class="panel api-panel"><span class="eyebrow">TAKE IT FURTHER</span><h2>Fits into your workflow.</h2><p>Saved adaptations are available as JSON, Markdown, or plain text. Connect them to your notes, automations, or publishing tools.</p><div class="api-endpoint"><span>GET</span><code>/runs/{run_id}/export</code></div><label for="api-format">Example format</label><select id="api-format"><option value="markdown">Markdown</option><option value="json">JSON with provenance</option><option value="text">Plain text</option></select><pre id="api-example" tabindex="0"></pre><button id="copy-api" class="button secondary full">Copy API example</button><p class="field-hint">Use your server-configured API token as a Bearer token. Keep it in your workflow's secret store. The browser uses a private session cookie.</p><a class="text-button" href="/docs" target="_blank" rel="noopener">Open API reference <span aria-hidden="true">↗</span></a></section>
+          <section class="panel settings-panel budget-panel"><span class="tiny-label">A SMALLER FOOTPRINT</span><h2>Designed for personal use.</h2><p>Generate on demand, reuse saved results, and leave optional embeddings off to keep usage low.</p><p id="retrieval-status" class="field-hint"></p><p class="field-hint">Free hosting does not include model credits. Your provider account controls billing and spending limits.</p></section></div></div>
+        </section>
+        <footer class="page-footer"><span>Roman Urdu Studio</span><span>Thoughtful adaptation. A familiar voice.</span></footer>
+      </div>
+    </main>
+  </div>
+  <dialog id="run-dialog" aria-labelledby="run-dialog-title"><div class="dialog-header"><h2 id="run-dialog-title">Saved adaptation</h2><button id="close-run" class="icon-button" aria-label="Close saved adaptation">✕</button></div><div id="run-detail" class="dialog-body"></div></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
