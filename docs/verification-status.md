@@ -25,15 +25,17 @@ Storage doubles exercise service orchestration but cannot prove PostgreSQL persi
 
 ## Cloud setup progress
 
-- All three plugin connections now work. GitHub confirms push/admin access to the private `madarchodmachli/fahdkobulao` repository. Its existing initial commit and README were inspected; no app files have been pushed.
+- All three plugin connections work. The application and canonical corpus were pushed to private `madarchodmachli/fahdkobulao` as four reviewable commits using local Git. Local and remote `main` matched at `f66da6fe05d5c24caab227f2c526a8513e243b39` before this status update.
 - User confirmed personal/non-commercial use. Vercel team `fahdkobulao` is on Hobby; no Vercel project exists yet.
 - User approved the Supabase organization and London region. Supabase quoted $0/month; created `roman-urdu-studio`, project `umnadbpodmyondbeqkbe`, in `eu-west-2`. Project status is ACTIVE_HEALTHY and the organization plan is confirmed Free. Its public schema is empty.
 - Non-integration tests rerun: 70 passed, 4 integration tests deselected.
 
-## Current blocker
+## GitHub verification
 
-The automated upload reviewer rejects requests above 200,000 bytes. The private GitHub upload (156 files, about 2.4 MB) and corpus-free Vercel runtime upload (61 files, about 209 KB) were both rejected before execution. The user explicitly approved both uploads; retrying still produced the same hard review-limit rejection. No splitting or indirect bypass was attempted.
+GitHub Actions run [34707822687](https://github.com/madarchodmachli/fahdkobulao/actions/runs/34707822687) completed successfully in 1m11s. It installed dependencies, ran non-provider tests, applied both migrations to fresh PostgreSQL/pgvector, seeded settings, performed repeat immutable-corpus ingestion, ran deployment/database preflight, and verified real persistence and idempotent generation with a simulated provider.
 
-Deployment requires resolution of this approval-system limit. The Vercel bootstrap skill requires linking and environment verification before migrations, so Supabase schema/ingestion have not run. Production credentials and a verified free-tier model still need configuration after project linkage.
+## Remaining deployment work
+
+The plugin bulk-upload reviewer rejected the direct Vercel runtime upload above 200,000 bytes. GitHub is now available as the deployment source, so the remaining path is to link/import the repository in Vercel, configure production environment variables, migrate and seed Supabase, deploy, then verify owner login and an API export. Production credentials and a verified free-tier model still need configuration. No production Supabase migration, Vercel deployment, or live provider call has completed.
 
 No push, remote CI run, Supabase migration, Vercel deployment, or live API export has completed. Deployment files and browser fixtures are not a deployed service.

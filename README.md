@@ -4,7 +4,7 @@ A private, single-owner website for adapting the supplied Talking to Men corpus 
 
 ## Status
 
-Implemented locally; **not yet pushed or deployed to GitHub, Supabase, or Vercel**. Read [deployment instructions](docs/cloud-deployment.md) and [verification status](docs/verification-status.md). Local tests are not proof of live database or provider behavior.
+Implemented and pushed to the private GitHub repository. GitHub Actions verifies the application against an ephemeral PostgreSQL/pgvector database. **The production Supabase schema and Vercel website are not deployed yet.** Read [deployment instructions](docs/cloud-deployment.md) and [verification status](docs/verification-status.md).
 
 ## Architecture
 
@@ -69,7 +69,7 @@ The workflow token is read-only by default. Deliberately enabling `WORKFLOW_WRIT
 .venv/bin/python -m scripts.cloud_preflight
 ```
 
-Unit tests use explicit storage/provider doubles where needed. Real PostgreSQL tests require a migrated, disposable `TEST_DATABASE_URL`; run `.venv/bin/pytest tests/test_database_integration.py`. GitHub Actions is configured for migrations, repeat ingestion, privacy, and persistence tests against an ephemeral database. It has not run remotely until the repository is pushed.
+Unit tests use explicit storage/provider doubles where needed. Real PostgreSQL tests require a migrated, disposable `TEST_DATABASE_URL`; run `.venv/bin/pytest tests/test_database_integration.py`. GitHub Actions runs migrations, repeat ingestion, privacy, and persistence tests against an ephemeral database; the initial full remote verification completed successfully.
 
 `scripts/browser_smoke.cjs` uses Playwright for a real setup gate and fixture-backed desktop/mobile interactions. Fixtures never enter production storage. On a configured server, `scripts/smoke_test.py` accepts `SMOKE_OWNER_PASSWORD` securely from the environment; it does not generate unless `RUN_LLM_SMOKE_TEST=true`.
 
