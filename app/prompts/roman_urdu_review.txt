@@ -1,0 +1,19 @@
+Review the supplied title and paragraphs for natural Roman Urdu.
+
+Return JSON only:
+
+{
+  "passed": true,
+  "score": 0.0,
+  "issues": [],
+  "suggested_repairs": []
+}
+
+Evaluate:
+- Latin-script Roman Urdu
+- Natural phrasing
+- Excessive English
+- Awkward literal translation
+- Consistency with the supplied glossary
+
+Do not rewrite the text.

@@ -1,0 +1,34 @@
+models:
+  - config_key: primary
+    display_name: Primary model
+    litellm_model_env: PRIMARY_LITELLM_MODEL
+    api_key_env: PRIMARY_LLM_API_KEY
+    api_base_env: PRIMARY_LLM_API_BASE
+    role: generator
+    priority: 10
+    enabled: true
+    parameters:
+      timeout: 75
+      free_tier: false
+  - config_key: secondary
+    display_name: Secondary model
+    litellm_model_env: SECONDARY_LITELLM_MODEL
+    api_key_env: SECONDARY_LLM_API_KEY
+    api_base_env: SECONDARY_LLM_API_BASE
+    role: generator
+    priority: 20
+    enabled: true
+    parameters:
+      timeout: 75
+      free_tier: false
+  - config_key: reviewer
+    display_name: Roman Urdu reviewer
+    litellm_model_env: REVIEWER_LITELLM_MODEL
+    api_key_env: REVIEWER_LLM_API_KEY
+    api_base_env: REVIEWER_LLM_API_BASE
+    role: reviewer
+    priority: 30
+    enabled: false
+    parameters:
+      timeout: 75
+      free_tier: false

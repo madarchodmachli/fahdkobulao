@@ -1,0 +1,43 @@
+variant_to_canonical:
+  nahi: nahin
+  naheen: nahin
+  kyon: kyun
+  kyoon: kyun
+  kyonke: kyunki
+  kyoonke: kyunki
+preferred_terms:
+  relationship: rishta
+  boundary: had
+  boundaries: hudood
+  trust: bharosa
+  clarity: wazahat
+  silence: khamoshi
+  behaviour: rawayya
+  consistency: lagataar rawayya
+  effort: koshish
+  respect: izzat
+  family: ghar walay
+  commitment: sanjeeda irada
+  communication: baat cheet
+  anxiety: bechaini
+  attachment: jazbati lagao
+  attraction: kashish
+  emotional: jazbati
+  safety: hifazat
+  decision: faisla
+approved_technical_terms:
+  - dopamine
+  - cortisol
+  - anxiety
+  - attachment
+  - nervous
+  - system
+  - text
+  - message
+  - phone
+  - date
+  - online
+settings:
+  english_ratio_threshold: 0.25
+  maximum_consecutive_english_words: 5
+

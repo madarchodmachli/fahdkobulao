@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import Boolean, Computed, DateTime, Float, ForeignKey, Index, Integer, Numeric, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+
+
+class Chunk(Base):
+    __tablename__ = "chunks"
+    __table_args__ = (
+        UniqueConstraint("section_order", "chunk_index"),
+        Index("chunks_search_idx", "search_vector", postgresql_using="gin"),
+        Index("chunks_order_idx", "section_order", "chunk_index"),
+        Index("chunks_section_idx", "section_id", "chunk_index"),
+        Index("chunks_chapter_idx", "chapter_number"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    book_id: Mapped[str] = mapped_column(Text, nullable=False)
+    book_title: Mapped[str] = mapped_column(Text, nullable=False)
+    author: Mapped[str | None] = mapped_column(Text)
+    section_id: Mapped[str] = mapped_column(Text, nullable=False)
+    section_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    section_type: Mapped[str | None] = mapped_column(Text)
+    section_title: Mapped[str | None] = mapped_column(Text)
+    display_title: Mapped[str | None] = mapped_column(Text)
+    chapter_number: Mapped[int | None] = mapped_column(Integer)
+    part_number: Mapped[int | None] = mapped_column(Integer)
+    part_title: Mapped[str | None] = mapped_column(Text)
+    part_heading_explicit: Mapped[bool | None] = mapped_column(Boolean)
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    chunk_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_start: Mapped[int | None] = mapped_column(Integer)
+    page_end: Mapped[int | None] = mapped_column(Integer)
+    source_pages: Mapped[list[int]] = mapped_column(JSONB, nullable=False, default=list)
+    word_count: Mapped[int | None] = mapped_column(Integer)
+    token_count_estimate: Mapped[int | None] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding_text: Mapped[str] = mapped_column(Text, nullable=False)
+    source_file: Mapped[str | None] = mapped_column(Text)
+    source_sha256: Mapped[str | None] = mapped_column(Text)
+    document_path: Mapped[str | None] = mapped_column(Text)
+    content_hash: Mapped[str | None] = mapped_column(Text)
+    previous_chunk_id: Mapped[str | None] = mapped_column(ForeignKey("chunks.id"))
+    next_chunk_id: Mapped[str | None] = mapped_column(ForeignKey("chunks.id"))
+    embedding: Mapped[list[float] | None] = mapped_column(Vector())
+    search_vector: Mapped[Any] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('english', coalesce(embedding_text, ''))", persisted=True),
+    )
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class LocalizationProfile(Base):
+    __tablename__ = "localization_profiles"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    rules: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    examples: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ModelConfig(Base):
+    __tablename__ = "model_configs"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    config_key: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    litellm_model: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    provider: Mapped[str | None] = mapped_column(Text)
+    api_key_env: Mapped[str] = mapped_column(Text, nullable=False)
+    api_base_env: Mapped[str | None] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(Text, nullable=False, default="generator")
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_test_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class Run(Base):
+    __tablename__ = "runs"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    comparison_group_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    run_type: Mapped[str] = mapped_column(Text, nullable=False)
+    model_config_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("model_configs.id"))
+    profile_id: Mapped[str | None] = mapped_column(ForeignKey("localization_profiles.id"))
+    target_section_id: Mapped[str | None] = mapped_column(Text)
+    target_mode: Mapped[str] = mapped_column(Text, nullable=False, default="section")
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    user_instruction: Mapped[str | None] = mapped_column(Text)
+    context_hash: Mapped[str | None] = mapped_column(Text)
+    prompt_version: Mapped[str] = mapped_column(Text, nullable=False)
+    output_title: Mapped[str | None] = mapped_column(Text)
+    output_text: Mapped[str | None] = mapped_column(Text)
+    candidate_output: Mapped[str | None] = mapped_column(Text)
+    error_type: Mapped[str | None] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    total_tokens: Mapped[int | None] = mapped_column(Integer)
+    estimated_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    script_check_passed: Mapped[bool | None] = mapped_column(Boolean)
+    english_ratio_passed: Mapped[bool | None] = mapped_column(Boolean)
+    glossary_check_passed: Mapped[bool | None] = mapped_column(Boolean)
+    structure_check_passed: Mapped[bool | None] = mapped_column(Boolean)
+    reviewer_check_passed: Mapped[bool | None] = mapped_column(Boolean)
+    format_repair_attempted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    language_repair_attempted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    validation_details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+
+
+class RetrievedChunk(Base):
+    __tablename__ = "retrieved_chunks"
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True)
+    chunk_id: Mapped[str] = mapped_column(ForeignKey("chunks.id"), primary_key=True)
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    retrieval_score: Mapped[float | None] = mapped_column(Float)
+    dense_score: Mapped[float | None] = mapped_column(Float)
+    lexical_score: Mapped[float | None] = mapped_column(Float)
+    retrieval_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class AdaptationProvenance(Base):
+    __tablename__ = "adaptation_provenance"
+    __table_args__ = (UniqueConstraint("run_id", "paragraph_index"),)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
+    paragraph_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    paragraph_text: Mapped[str] = mapped_column(Text, nullable=False)
+    source_chunk_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    transformation_type: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    value: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

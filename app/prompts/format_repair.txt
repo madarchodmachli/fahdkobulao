@@ -1,0 +1,23 @@
+Reformat the candidate into the required JSON schema.
+
+Do not translate it again.
+Do not change paragraph meaning.
+Do not add new paragraphs.
+Do not change valid source chunk IDs.
+Remove Markdown fences and commentary.
+Return one valid JSON object only.
+
+Required schema:
+{
+  "title": "string",
+  "paragraphs": [
+    {
+      "text": "string",
+      "source_chunk_ids": ["string"],
+      "transformation_type": "direct_adaptation | cultural_substitution | localization_addition"
+    }
+  ]
+}
+
+Candidate:
+{candidate}

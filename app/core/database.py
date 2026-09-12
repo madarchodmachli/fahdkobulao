@@ -1,0 +1,33 @@
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+from sqlalchemy.engine import make_url
+import ssl
+
+from app.core.config import get_settings
+
+settings = get_settings()
+def database_engine_options(config):
+    connect_args = {"timeout": 15, "command_timeout": 30}
+    if config.db_ssl or config.cloud_mode:
+        connect_args["ssl"] = ssl.create_default_context()
+    if config.db_pool_mode == "transaction":
+        connect_args.update(statement_cache_size=0, prepared_statement_cache_size=0)
+    return {"poolclass": NullPool, "pool_pre_ping": True, "connect_args": connect_args}
+
+
+database_url = make_url(settings.database_url)
+if database_url.drivername in {"postgres", "postgresql"}:
+    database_url = database_url.set(drivername="postgresql+asyncpg")
+# Asyncpg accepts an SSL context, not libpq's sslmode query argument.
+database_url = database_url.difference_update_query(["sslmode", "ssl"])
+engine = create_async_engine(database_url, **database_engine_options(settings))
+SessionFactory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+
+
+async def get_session() -> AsyncIterator[AsyncSession]:
+    async with SessionFactory() as session:
+        yield session

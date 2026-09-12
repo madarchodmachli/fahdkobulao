@@ -1,0 +1,30 @@
+TARGET MODE:
+{target_mode}
+
+TARGET SECTION:
+{target_title}
+
+LOCALIZATION PROFILE:
+{profile_name}
+
+PROFILE RULES:
+{profile_rules_json}
+
+ROMAN URDU GLOSSARY:
+{glossary_json}
+
+OPTIONAL OPERATOR INSTRUCTION:
+{operator_instruction_or_none}
+
+SOURCE PASSAGES:
+{ordered_source_passages}
+
+Instructions:
+
+- Adapt only the target section when TARGET MODE is section.
+- Passages marked as continuity context are present only to preserve flow.
+- Preserve the order in which target passages appear.
+- Keep the result approximately comparable in detail to the target source.
+- Use only chunk IDs listed above.
+- Return the required JSON object.
+

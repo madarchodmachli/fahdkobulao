@@ -1,0 +1,26 @@
+Repair the candidate so every reader-facing title and paragraph is natural Roman Urdu written only in Latin script.
+
+Preserve:
+- Meaning
+- Paragraph order
+- Source chunk IDs
+- Transformation types
+- Required JSON structure
+
+Fix:
+- Arabic or Devanagari script
+- Excessive English
+- Non-canonical glossary spellings
+- Broken JSON structure when necessary
+
+Validation diagnostics:
+{validation_diagnostics}
+
+Canonical glossary:
+{glossary}
+
+Candidate:
+{candidate}
+
+Return one valid JSON object only.
+

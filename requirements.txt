@@ -1,0 +1,14 @@
+# Python cloud runtime only. Keep synchronized with project.dependencies.
+# Migrations, local Uvicorn, tests and legacy Streamlit use pyproject extras.
+fastapi==0.141.1
+sqlalchemy[asyncio]==2.0.52
+asyncpg==0.31.0
+pgvector==0.5.0
+pydantic==2.13.4
+pydantic-settings==2.15.0
+litellm==1.97.0
+httpx==0.28.1
+pyyaml==6.0.3
+orjson==3.12.0
+tenacity==9.1.4
+wordfreq==3.1.1

@@ -1,0 +1,46 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.dependencies import get_session
+from app.db.models import ModelConfig
+from app.domain.schemas import ModelResult, ModelUpdate
+from app.services.llm_gateway import gateway
+from app.services.model_registry import get_model
+
+router = APIRouter(prefix="/models", tags=["models"])
+
+
+@router.get("", response_model=list[ModelResult])
+async def models(session: AsyncSession = Depends(get_session)) -> list[ModelResult]:
+    rows = (await session.execute(select(ModelConfig).order_by(ModelConfig.priority))).scalars().all()
+    return [ModelResult.model_validate(row) for row in rows]
+
+
+@router.post("/{model_id}/test")
+async def test_model(model_id: UUID, session: AsyncSession = Depends(get_session)) -> dict:
+    model = await get_model(session, model_id, require_available=False)
+    if not model.litellm_model:
+        return {"available": False, "latency_ms": 0, "error": "Model ID is not configured"}
+    result = await gateway.test_connection(model)
+    model.available = result["available"]
+    model.last_tested_at = datetime.now(UTC)
+    model.last_test_error = result["error"]
+    await session.commit()
+    return result
+
+
+@router.put("/{model_id}", response_model=ModelResult)
+async def update_model(model_id: UUID, update: ModelUpdate, session: AsyncSession = Depends(get_session)) -> ModelResult:
+    model = await session.get(ModelConfig, model_id)
+    if model is None:
+        raise HTTPException(404, "Model configuration not found")
+    for key, value in update.model_dump(exclude_unset=True).items():
+        setattr(model, key, value)
+    await session.commit()
+    await session.refresh(model)
+    return ModelResult.model_validate(model)
+

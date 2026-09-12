@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roman-urdu-rag"
+version = "0.1.0"
+description = "Private Roman Urdu adaptation workspace and workflow API"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "fastapi==0.141.1",
+  "sqlalchemy[asyncio]==2.0.52",
+  "asyncpg==0.31.0",
+  "pgvector==0.5.0",
+  "pydantic==2.13.4",
+  "pydantic-settings==2.15.0",
+  "litellm==1.97.0",
+  "httpx==0.28.1",
+  "pyyaml==6.0.3",
+  "orjson==3.12.0",
+  "tenacity==9.1.4",
+  "wordfreq==3.1.1",
+]
+
+[project.optional-dependencies]
+server = ["uvicorn==0.52.3"]
+migrate = ["psycopg[binary]==3.3.4", "alembic==1.19.1"]
+local = ["streamlit>=1.46,<2", "pandas>=2.2,<3"]
+test = [
+  "pytest>=8.3,<9",
+  "pytest-asyncio>=0.26,<1",
+  "respx>=0.22,<1",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*", "scripts*"]
+
+[tool.vercel]
+entrypoint = "api.index:app"
+
+[tool.pytest.ini_options]
+addopts = "-q"
+asyncio_mode = "auto"
+markers = ["integration: requires live external credentials"]
+testpaths = ["tests"]

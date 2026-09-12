@@ -1,0 +1,98 @@
+profiles:
+  NEUTRAL_ROMAN_URDU:
+    name: Neutral Roman Urdu
+    description: Broad conversational Roman Urdu without a country-specific setting.
+    enabled: true
+    rules:
+      language: roman_urdu
+      script: latin
+      register: clear_conversational
+      preserve_source_argument: true
+      preserve_source_sequence: true
+      preserve_approximate_detail: true
+      avoid_literal_translation: true
+      avoid_unnecessary_english: true
+      examples:
+        setting: neutral
+        family_reference: ghar walay
+        relationship_term: rishta
+  PK_URBAN:
+    name: Pakistan — Urban
+    description: Contemporary urban Pakistani Roman Urdu.
+    enabled: true
+    rules:
+      language: roman_urdu
+      script: latin
+      register: contemporary_conversational
+      preserve_source_argument: true
+      preserve_source_sequence: true
+      use_familiar_examples: true
+      preferred_terms:
+        relationship: rishta
+        boundary: had
+        trust: bharosa
+        family: ghar walay
+        message: paigham
+        clarity: wazahat
+  PK_CONSERVATIVE:
+    name: Pakistan — Family-Centred
+    description: Roman Urdu using a more reserved family-centred register.
+    enabled: true
+    rules:
+      language: roman_urdu
+      script: latin
+      register: respectful_reserved
+      preserve_source_argument: true
+      preserve_source_sequence: true
+      use_familiar_examples: true
+      reduce_slang: true
+      preferred_terms:
+        relationship: rishta
+        family: ghar walay
+        respect: izzat
+        trust: bharosa
+        boundary: had
+  IN_URDU_SPEAKING:
+    name: India — Urdu-Speaking
+    description: Neutral Hindustani-style Roman Urdu for Urdu-speaking Indian readers.
+    enabled: true
+    rules:
+      language: roman_urdu
+      script: latin
+      register: neutral_hindustani
+      preserve_source_argument: true
+      preserve_source_sequence: true
+      avoid_country_specific_assumptions: true
+      preferred_terms:
+        relationship: rishta
+        family: ghar walay
+        trust: bharosa
+        clarity: wazahat
+  UK_SOUTH_ASIAN_DIASPORA:
+    name: UK South Asian Diaspora
+    description: Roman Urdu allowing limited familiar English code-switching.
+    enabled: true
+    rules:
+      language: roman_urdu
+      script: latin
+      register: diaspora_conversational
+      preserve_source_argument: true
+      preserve_source_sequence: true
+      code_switching: limited
+      examples:
+        include_work_and_commuting_context: true
+        include_family_context_when_relevant: true
+  GULF_SOUTH_ASIAN_DIASPORA:
+    name: Gulf South Asian Diaspora
+    description: Roman Urdu for South Asian readers living in Gulf countries.
+    enabled: true
+    rules:
+      language: roman_urdu
+      script: latin
+      register: clear_conversational
+      preserve_source_argument: true
+      preserve_source_sequence: true
+      examples:
+        include_distance_and_work_schedule_context: true
+        include_family_context_when_relevant: true
+

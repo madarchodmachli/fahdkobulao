@@ -1,0 +1,221 @@
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class OrmModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SourcePassage(BaseModel):
+    chunk_id: str
+    section_id: str
+    section_order: int
+    section_title: str
+    chunk_index: int
+    page_start: int | None = None
+    page_end: int | None = None
+    text: str
+    retrieval_reason: str
+    retrieval_score: float | None = None
+    dense_score: float | None = None
+    lexical_score: float | None = None
+    is_target: bool
+
+
+class LocalizationProfileData(BaseModel):
+    id: str
+    name: str
+    description: str | None = None
+    rules: dict[str, Any]
+    examples: list[Any] = Field(default_factory=list)
+    enabled: bool = True
+    updated_at: datetime | None = None
+
+
+class RomanUrduGlossary(BaseModel):
+    variant_to_canonical: dict[str, str] = Field(default_factory=dict)
+    preferred_terms: dict[str, str] = Field(default_factory=dict)
+    approved_technical_terms: list[str] = Field(default_factory=list)
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class ContextPack(BaseModel):
+    target_mode: Literal["section", "scenario"]
+    target_section_id: str | None = None
+    target_title: str
+    source_passages: list[SourcePassage]
+    localization_profile: LocalizationProfileData
+    glossary: RomanUrduGlossary
+    context_hash: str
+    retrieval_mode: str
+
+
+class GeneratedParagraph(BaseModel):
+    text: str = Field(min_length=1)
+    source_chunk_ids: list[str] = Field(min_length=1)
+    transformation_type: Literal["direct_adaptation", "cultural_substitution", "localization_addition"]
+
+
+class GeneratedAdaptation(BaseModel):
+    title: str = Field(min_length=1)
+    paragraphs: list[GeneratedParagraph] = Field(min_length=1)
+
+    def markdown(self) -> str:
+        return f"# {self.title}\n\n" + "\n\n".join(item.text for item in self.paragraphs)
+
+
+class ValidationResult(BaseModel):
+    passed: bool
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class ValidationBundle(BaseModel):
+    passed: bool
+    script_check: ValidationResult
+    english_ratio_check: ValidationResult
+    glossary_check: ValidationResult
+    structure_check: ValidationResult
+    reviewer_check: ValidationResult | None = None
+
+
+class AdaptationRequest(BaseModel):
+    target_mode: Literal["section", "scenario"]
+    section_id: str | None = None
+    scenario: str | None = Field(default=None, max_length=6000)
+    profile_id: str
+    model_config_id: UUID
+    operator_instruction: str | None = Field(default=None, max_length=4000)
+    comparison_group_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_target(self) -> "AdaptationRequest":
+        if self.target_mode == "section" and not self.section_id:
+            raise ValueError("section_id is required in section mode")
+        if self.target_mode == "scenario" and not (self.scenario and self.scenario.strip()):
+            raise ValueError("scenario is required in scenario mode")
+        return self
+
+
+class CompareRequest(BaseModel):
+    target_mode: Literal["section", "scenario"]
+    section_id: str | None = None
+    scenario: str | None = Field(default=None, max_length=6000)
+    profile_id: str
+    model_config_ids: list[UUID] = Field(min_length=2, max_length=3)
+    operator_instruction: str | None = Field(default=None, max_length=4000)
+
+    @model_validator(mode="after")
+    def validate_target(self) -> "CompareRequest":
+        if len(set(self.model_config_ids)) != len(self.model_config_ids):
+            raise ValueError("model_config_ids must be unique")
+        if self.target_mode == "section" and not self.section_id:
+            raise ValueError("section_id is required in section mode")
+        if self.target_mode == "scenario" and not (self.scenario and self.scenario.strip()):
+            raise ValueError("scenario is required in scenario mode")
+        return self
+
+
+class UsageMetrics(BaseModel):
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+    estimated_cost_usd: Decimal | None = None
+    latency_ms: int | None = None
+
+
+class RetrievedChunkResult(BaseModel):
+    chunk_id: str
+    rank: int
+    retrieval_score: float | None = None
+    dense_score: float | None = None
+    lexical_score: float | None = None
+    retrieval_reason: str | None = None
+
+
+class ProvenanceResult(BaseModel):
+    paragraph_index: int
+    paragraph_text: str
+    source_chunk_ids: list[str]
+    transformation_type: str
+
+
+class RunResult(BaseModel):
+    run_id: UUID
+    comparison_group_id: UUID | None = None
+    model_config_id: UUID | None = None
+    model_name: str | None = None
+    context_hash: str | None = None
+    status: str
+    title: str | None = None
+    output_markdown: str | None = None
+    candidate_output: str | None = None
+    exportable: bool = False
+    validation: dict[str, Any] = Field(default_factory=dict)
+    usage: UsageMetrics = Field(default_factory=UsageMetrics)
+    retrieved_chunks: list[RetrievedChunkResult] = Field(default_factory=list)
+    provenance: list[ProvenanceResult] = Field(default_factory=list)
+    error: dict[str, Any] | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class CompareResult(BaseModel):
+    comparison_group_id: UUID
+    context_hash: str
+    retrieved_chunk_ids: list[str]
+    results: list[RunResult]
+
+
+class SectionResult(BaseModel):
+    section_id: str
+    section_order: int
+    display_title: str
+    section_type: str | None = None
+    chapter_number: int | None = None
+    page_start: int | None = None
+    page_end: int | None = None
+    chunk_count: int
+
+
+class ProfileUpdate(BaseModel):
+    description: str | None = None
+    rules: dict[str, Any] | None = None
+    enabled: bool | None = None
+
+
+class ModelUpdate(BaseModel):
+    display_name: str | None = None
+    enabled: bool | None = None
+    parameters: dict[str, Any] | None = None
+
+
+class ModelResult(OrmModel):
+    id: UUID
+    config_key: str
+    display_name: str
+    litellm_model: str
+    provider: str | None = None
+    api_key_env: str
+    api_base_env: str | None = None
+    role: str
+    parameters: dict[str, Any]
+    priority: int
+    enabled: bool
+    available: bool
+    last_tested_at: datetime | None = None
+    last_test_error: str | None = None
+
+
+class LLMResult(BaseModel):
+    text: str
+    model: str
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+    estimated_cost_usd: Decimal | None = None
+    raw_response: dict[str, Any] | None = None
