@@ -3,6 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 import os
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -45,6 +46,8 @@ class Settings(BaseSettings):
     session_hours: int = Field(default=12, ge=1, le=48)
     db_pool_mode: str = "transaction"
     db_ssl: bool = False
+    db_ssl_mode: Literal["require", "verify-full"] = "require"
+    db_ssl_root_cert: str | None = None
     free_only_mode: bool = True
     embedding_free_tier: bool = False
     max_output_tokens: int = Field(default=5000, ge=256, le=12000)

@@ -64,10 +64,21 @@ def check_environment(environment: Mapping[str, str]) -> list[Check]:
         "cloud_startup", "pass" if cloud_mode and not auto_initialize else "fail",
         "Enable CLOUD_MODE and keep AUTO_INITIALIZE false so cold starts do not mutate the database.",
     ))
-    encrypted_pooler = environment.get("DB_SSL", "").lower() in true_values and environment.get("DB_POOL_MODE") == "transaction"
+    ssl_mode = environment.get("DB_SSL_MODE", "").strip().lower()
+    encrypted_pooler = (
+        environment.get("DB_SSL", "").lower() in true_values
+        and environment.get("DB_POOL_MODE") == "transaction"
+        and ssl_mode in {"require", "verify-full"}
+    )
     checks.append(Check(
         "database_transport", "pass" if encrypted_pooler else "fail",
-        "Set DB_SSL=true and DB_POOL_MODE=transaction for Supabase's transaction pooler.",
+        (
+            "Supabase transaction-pooler TLS is enabled with certificate verification."
+            if encrypted_pooler and ssl_mode == "verify-full" else
+            "Supabase transaction-pooler TLS is encrypted without certificate verification."
+            if encrypted_pooler else
+            "Set DB_SSL=true, DB_POOL_MODE=transaction and DB_SSL_MODE=require or verify-full."
+        ),
     ))
     try:
         algorithm, rounds, salt, digest = environment.get("OWNER_PASSWORD_HASH", "").split("$")

@@ -10,10 +10,18 @@ import ssl
 from app.core.config import get_settings
 
 settings = get_settings()
+
+
 def database_engine_options(config):
     connect_args = {"timeout": 15, "command_timeout": 30}
     if config.db_ssl or config.cloud_mode:
-        connect_args["ssl"] = ssl.create_default_context()
+        context = ssl.create_default_context(cafile=config.db_ssl_root_cert)
+        if config.db_ssl_mode == "require":
+            # Equivalent to libpq sslmode=require: encrypt the connection without
+            # validating a provider-managed pooler's certificate chain.
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+        connect_args["ssl"] = context
     if config.db_pool_mode == "transaction":
         connect_args.update(statement_cache_size=0, prepared_statement_cache_size=0)
     return {"poolclass": NullPool, "pool_pre_ping": True, "connect_args": connect_args}

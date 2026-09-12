@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import json
+import ssl
+from types import SimpleNamespace
 
 import pytest
 
 from scripts.cloud_preflight import check_environment
+from app.core.database import database_engine_options
 
 
 def status(checks, name):
@@ -49,3 +52,36 @@ def test_preflight_rejects_public_secret_configuration_and_debug():
 def test_missing_model_key_does_not_prevent_read_only_deployment():
     checks = check_environment({"PRIMARY_LITELLM_MODEL": "example/provider-model"})
     assert status(checks, "model_credentials") == "info"
+
+
+def test_production_preflight_requires_explicit_tls_mode():
+    base = {"DB_SSL": "true", "DB_POOL_MODE": "transaction"}
+    assert status(check_environment(base), "database_transport") == "fail"
+    require = check_environment({**base, "DB_SSL_MODE": "require"})
+    assert status(require, "database_transport") == "pass"
+    assert "without certificate verification" in next(
+        check.detail for check in require if check.name == "database_transport"
+    )
+
+
+def test_database_require_mode_encrypts_without_certificate_verification():
+    config = SimpleNamespace(
+        db_ssl=True, cloud_mode=False, db_ssl_mode="require", db_ssl_root_cert=None,
+        db_pool_mode="transaction",
+    )
+    options = database_engine_options(config)
+    context = options["connect_args"]["ssl"]
+    assert isinstance(context, ssl.SSLContext)
+    assert context.check_hostname is False
+    assert context.verify_mode == ssl.CERT_NONE
+    assert options["connect_args"]["statement_cache_size"] == 0
+
+
+def test_database_verify_full_mode_keeps_certificate_verification():
+    config = SimpleNamespace(
+        db_ssl=True, cloud_mode=False, db_ssl_mode="verify-full", db_ssl_root_cert=None,
+        db_pool_mode="session",
+    )
+    context = database_engine_options(config)["connect_args"]["ssl"]
+    assert context.check_hostname is True
+    assert context.verify_mode == ssl.CERT_REQUIRED

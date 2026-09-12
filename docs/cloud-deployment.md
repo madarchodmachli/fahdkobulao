@@ -52,7 +52,8 @@ Use the generated `*.vercel.app` address; a custom domain is optional. Keep Flui
 | --- | --- |
 | `DATABASE_URL` | Actual transaction pooler URL, `postgresql+asyncpg` scheme, port 6543; URL-encode password characters. |
 | `CLOUD_MODE` / `AUTO_INITIALIZE` | `true` / `false` |
-| `DB_SSL` / `DB_POOL_MODE` | `true` / `transaction`; TLS verification stays enabled. |
+| `DB_SSL` / `DB_POOL_MODE` | `true` / `transaction` |
+| `DB_SSL_MODE` | `require` for the shared pooler: TLS is encrypted but its certificate is not verified. Use `verify-full` with `DB_SSL_ROOT_CERT` when the Supabase CA certificate is packaged. |
 | `AUTH_ENABLED` | `true`; cloud mode also forces access protection. |
 | `OWNER_PASSWORD_HASH` | Generate locally with `python -m scripts.create_owner_credentials`. Not a plaintext password. |
 | `SESSION_SECRET` / `WORKFLOW_API_TOKEN` | Distinct generated secrets, at least 32 characters each. |
@@ -62,7 +63,7 @@ Use the generated `*.vercel.app` address; a custom domain is optional. Keep Flui
 | `ENABLE_DENSE_RETRIEVAL` / `DEBUG` | `false` / `false` |
 | `PRIMARY_LITELLM_MODEL` / `PRIMARY_LLM_API_KEY` | Verified free-tier model and secret key, optional until generation is enabled. |
 
-The trusted migration machine additionally needs `SYNC_DATABASE_URL` using `postgresql+psycopg` and the actual session pooler port 5432, with `sslmode=verify-full` for Supabase. It is not needed in the deployed runtime. Seed model routing using the same provider configuration as production. Leave source-path variables unset in Vercel so packaged assets resolve correctly.
+The trusted migration machine additionally needs `SYNC_DATABASE_URL` using `postgresql+psycopg` and the actual session pooler port 5432. Use `sslmode=verify-full` with the Supabase CA certificate when available. This URL is not needed in the deployed runtime. Seed model routing using the same provider configuration as production. Leave source-path variables unset in Vercel so packaged assets resolve correctly.
 
 Run `python -m scripts.cloud_preflight --production --database` on a trusted machine with the production environment exported. It prints no secrets; the production environment check does not load `.env` implicitly. Database checks are read-only and require migration/ingestion to have completed first.
 
