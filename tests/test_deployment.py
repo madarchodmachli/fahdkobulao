@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from dataclasses import asdict
 import json
 import ssl
@@ -9,6 +10,7 @@ import pytest
 
 from scripts.cloud_preflight import check_environment
 from app.core.database import database_engine_options
+from app.core.config import Settings
 
 
 def status(checks, name):
@@ -85,3 +87,16 @@ def test_database_verify_full_mode_keeps_certificate_verification():
     context = database_engine_options(config)["connect_args"]["ssl"]
     assert context.check_hostname is True
     assert context.verify_mode == ssl.CERT_REQUIRED
+
+
+def test_default_verified_tls_uses_bundled_supabase_ca():
+    config = Settings(_env_file=None, db_ssl=True)
+    assert config.db_ssl_mode == "verify-full"
+    assert config.db_ssl_root_cert is not None
+    certificate = Path(config.db_ssl_root_cert)
+    assert certificate.is_file()
+    assert ssl._ssl._test_decode_cert(str(certificate))["subject"]
+    context = database_engine_options(config)["connect_args"]["ssl"]
+    assert context.check_hostname is True
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert not context.verify_flags & ssl.VERIFY_X509_STRICT

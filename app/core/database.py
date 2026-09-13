@@ -15,12 +15,17 @@ settings = get_settings()
 def database_engine_options(config):
     connect_args = {"timeout": 15, "command_timeout": 30}
     if config.db_ssl or config.cloud_mode:
-        context = ssl.create_default_context(cafile=config.db_ssl_root_cert)
+        context = ssl.create_default_context(cafile=config.db_ssl_root_cert or None)
         if config.db_ssl_mode == "require":
             # Equivalent to libpq sslmode=require: encrypt the connection without
             # validating a provider-managed pooler's certificate chain.
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
+        elif config.db_ssl_root_cert:
+            # Supabase's published 2021 CA predates OpenSSL's strict key-usage
+            # requirement. Keep chain and hostname verification, but allow that
+            # legacy CA profile on Python versions that enable strict mode.
+            context.verify_flags &= ~ssl.VERIFY_X509_STRICT
         connect_args["ssl"] = context
     if config.db_pool_mode == "transaction":
         connect_args.update(statement_cache_size=0, prepared_statement_cache_size=0)

@@ -46,8 +46,8 @@ class Settings(BaseSettings):
     session_hours: int = Field(default=12, ge=1, le=48)
     db_pool_mode: str = "transaction"
     db_ssl: bool = False
-    db_ssl_mode: Literal["require", "verify-full"] = "require"
-    db_ssl_root_cert: str | None = None
+    db_ssl_mode: Literal["require", "verify-full"] = "verify-full"
+    db_ssl_root_cert: str | None = Field(default_factory=lambda: _local("app/certs/supabase-ca-2021.crt"))
     free_only_mode: bool = True
     embedding_free_tier: bool = False
     max_output_tokens: int = Field(default=5000, ge=256, le=12000)

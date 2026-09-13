@@ -53,7 +53,8 @@ Use the generated `*.vercel.app` address; a custom domain is optional. Keep Flui
 | `DATABASE_URL` | Actual transaction pooler URL, `postgresql+asyncpg` scheme, port 6543; URL-encode password characters. |
 | `CLOUD_MODE` / `AUTO_INITIALIZE` | `true` / `false` |
 | `DB_SSL` / `DB_POOL_MODE` | `true` / `transaction` |
-| `DB_SSL_MODE` | `require` for the shared pooler: TLS is encrypted but its certificate is not verified. Use `verify-full` with `DB_SSL_ROOT_CERT` when the Supabase CA certificate is packaged. |
+| `DB_SSL_MODE` | `verify-full`; the official Supabase CA certificate is bundled so hostname and certificate verification remain enabled. Python's strict legacy-CA extension check is disabled for this certificate. |
+| `DB_SSL_ROOT_CERT` | Optional override for a rotated provider CA; leave unset to use the bundled Supabase CA. |
 | `AUTH_ENABLED` | `true`; cloud mode also forces access protection. |
 | `OWNER_PASSWORD_HASH` | Generate locally with `python -m scripts.create_owner_credentials`. Not a plaintext password. |
 | `SESSION_SECRET` / `WORKFLOW_API_TOKEN` | Distinct generated secrets, at least 32 characters each. |
