@@ -298,7 +298,11 @@ $("usage-refresh").onclick = action(loadUsage);
 setInterval(() => { if (state.page === "usage" && !document.hidden && !$("workspace").hidden) loadUsage().catch(err => notice(err.message)); }, 30000);
 function renderModels() {
   $("settings-models").replaceChildren(...state.models.map(model => {
-    const row = node("div", null, "model-setting"); row.append(node("strong", model.display_name), node("p", `${model.available ? "Configured" : "Not ready"} · ${model.enabled ? "Enabled" : "Disabled"} · ${model.parameters?.free_tier === true ? "Free-tier declared" : "Free tier not confirmed"}`, "field-hint")); return row;
+    const row = node("div", null, "model-setting"), detail = node("div"), actions = node("div");
+    detail.append(node("strong", model.display_name), node("p", `${model.available ? "Configured" : "Not ready"} · ${model.enabled ? "Enabled" : "Disabled"} · ${model.parameters?.free_tier === true ? "Free-tier confirmed" : "Free tier not confirmed"}`, "field-hint"));
+    if (model.parameters?.free_tier !== true) { const confirmFree = node("button", "Confirm free tier", "button secondary"); confirmFree.type = "button"; confirmFree.onclick = action(async () => { if (!window.confirm("Confirm only if your provider currently offers this model within a free allowance with no paid fallback.")) return; await put(`/models/${model.id}`, {parameters: {...model.parameters, free_tier: true}}); await loadWorkspace(); toast("Free-tier declaration saved"); }); actions.append(confirmFree); }
+    if (model.litellm_model) { const test = node("button", "Test", "button secondary"); test.type = "button"; test.onclick = action(async () => { const result = await api(`/models/${model.id}/test`, {method: "POST"}); await loadWorkspace(); toast(result.available ? "Model connection succeeded" : result.error); }); actions.append(test); }
+    row.append(detail, actions); return row;
   }));
 }
 async function loadSettings() {
@@ -310,6 +314,7 @@ async function loadSettings() {
   renderModels(); editProfile(); apiExample();
 }
 $("settings-refresh").onclick = action(async () => { await loadWorkspace(); await loadSettings(); });
+$("sync-models").onclick = action(async () => { state.models = await api("/models/sync", {method: "POST"}); await loadWorkspace(); toast("Model environment synchronized"); });
 $("settings-profile").onchange = editProfile;
 $("profile-form").onsubmit = action(async event => { event.preventDefault(); await put(`/profiles/${encodeURIComponent($("settings-profile").value)}`, {description: $("settings-profile-description").value, rules: JSON.parse($("settings-profile-rules").value), enabled: $("settings-profile-enabled").checked}); await loadWorkspace(); toast("Profile saved"); });
 $("validation-form").onsubmit = action(async event => { event.preventDefault(); await put("/settings", {values: {english_ratio_threshold: Number($("english-ratio").value), maximum_consecutive_english_words: Number($("english-words").value)}}); toast("Language checks saved"); });

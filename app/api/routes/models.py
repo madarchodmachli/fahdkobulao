@@ -10,14 +10,27 @@ from app.db.models import ModelConfig
 from app.domain.schemas import ModelResult, ModelUpdate
 from app.services.llm_gateway import gateway
 from app.services.model_registry import get_model
+from app.services.model_registry import seed_models
 
 router = APIRouter(prefix="/models", tags=["models"])
+
+
+def _results(rows) -> list[ModelResult]:
+    return [ModelResult.model_validate(row) for row in rows]
 
 
 @router.get("", response_model=list[ModelResult])
 async def models(session: AsyncSession = Depends(get_session)) -> list[ModelResult]:
     rows = (await session.execute(select(ModelConfig).order_by(ModelConfig.priority))).scalars().all()
-    return [ModelResult.model_validate(row) for row in rows]
+    return _results(rows)
+
+
+@router.post("/sync", response_model=list[ModelResult])
+async def sync_models(session: AsyncSession = Depends(get_session)) -> list[ModelResult]:
+    """Refresh server-only model IDs and credential availability from the deployment environment."""
+    await seed_models(session)
+    rows = (await session.execute(select(ModelConfig).order_by(ModelConfig.priority))).scalars().all()
+    return _results(rows)
 
 
 @router.post("/{model_id}/test")
@@ -43,4 +56,3 @@ async def update_model(model_id: UUID, update: ModelUpdate, session: AsyncSessio
     await session.commit()
     await session.refresh(model)
     return ModelResult.model_validate(model)
-

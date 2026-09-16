@@ -45,6 +45,8 @@ Set `PRIMARY_LITELLM_MODEL` and `PRIMARY_LLM_API_KEY` on the server; optionally 
 
 Before first seeding, set `parameters.free_tier: true` for that verified model in `models.yaml`. Existing model parameters intentionally survive reseeding; update them via authenticated `PUT /models/{id}`. Rerun `scripts.seed` to refresh environment-backed routing. A configured model may still be blocked if its free-tier status is unconfirmed.
 
+On Vercel, add the provider variables, redeploy, then open **Settings & API → Sync environment**. Confirm the model's free-tier status only after checking the provider's current terms, then use **Test**. These owner-only controls replace the remote seeding command.
+
 `FREE_ONLY_MODE=true` is the default. This declaration is a guardrail, not proof of provider billing eligibility. Keep embeddings off. The app allows at most 20 model calls per UTC day by default and bounds output tokens. Complete-book translation processes one saved source passage per call and resumes across days, which is deliberate for free-provider limits. There are no scheduled keep-alives.
 
 ## API and exports
