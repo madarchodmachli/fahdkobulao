@@ -1,8 +1,8 @@
 "use strict";
 // No provider keys or workflow tokens are stored in the browser.
 const $ = id => document.getElementById(id);
-const state = {sections: [], profiles: [], models: [], page: "adapt", offset: 0, busy: false};
-const labels = {adapt: "Adapt", library: "Library", compare: "Compare models", usage: "Usage", settings: "Settings & API"};
+const state = {sections: [], profiles: [], models: [], page: "adapt", offset: 0, busy: false, translationRunning: false, activeThread: null};
+const labels = {adapt: "Adapt", library: "Library", translate: "Translate book", chat: "Book chat", compare: "Compare models", usage: "Usage", settings: "Settings & API"};
 function node(tag, text, className) {
   const el = document.createElement(tag);
   if (text != null) el.textContent = String(text);
@@ -51,7 +51,7 @@ function renderSections() {
     card.append(node("span", String(s.section_order).padStart(2, "0"), "section-number"));
     const detail = node("div"); detail.append(node("h3", s.display_title), node("p", `${s.chunk_count} source passages · pages ${s.page_start ?? "—"}–${s.page_end ?? "—"}`, "muted"));
     card.append(detail, node("span", "↗", "arrow"));
-    card.onclick = () => { $("adapt-section").value = s.section_id; document.querySelector('[name="adapt-mode"][value="section"]').checked = true; modes(); showPage("adapt"); };
+    card.onclick = action(() => openReader(s));
     return card;
   }));
 }
@@ -66,11 +66,13 @@ async function loadWorkspace() {
   notice("");
   const [sections, profiles, models] = await Promise.all([api("/sections"), api("/profiles"), api("/models")]);
   Object.assign(state, {sections, profiles, models});
-  for (const id of ["adapt-section", "compare-section"]) options(id, sections, "section_id", s => s.display_title);
-  for (const id of ["adapt-profile", "compare-profile"]) options(id, profiles.filter(p => p.enabled), "id", p => p.name);
+  for (const id of ["adapt-section", "compare-section", "chat-section"]) options(id, sections, "section_id", s => s.display_title);
+  for (const id of ["adapt-profile", "compare-profile", "translation-profile", "chat-profile"]) options(id, profiles.filter(p => p.enabled), "id", p => p.name);
   options("settings-profile", profiles, "id", p => p.name); editProfile();
   const available = models.filter(m => m.enabled && m.available && m.role === "generator");
   options("adapt-model", available, "id", m => m.display_name);
+  options("translation-model", available, "id", m => m.display_name);
+  options("chat-model", available, "id", m => m.display_name);
   $("model-notice").hidden = !!available.length;
   $("model-notice").textContent = "No generation model is ready. Configure a free-tier model and credentials in your server environment, seed the model registry, then refresh.";
   $("compare-models").replaceChildren(...available.map(m => {
@@ -82,6 +84,8 @@ async function loadWorkspace() {
   $("collection-summary").textContent = `${sections.length} sections, ${count} original source passages. Preserved in reading order.`;
   $("connection-status").textContent = "Library connected";
   renderSections(); readyButtons(); modes(); renderModels();
+  $("translation-create").disabled = !available.length || !profiles.some(p => p.enabled);
+  $("chat-send").disabled = !available.length || !profiles.some(p => p.enabled);
 }
 async function authenticate() {
   try {
@@ -112,6 +116,8 @@ function showPage(page) {
   $("breadcrumb-page").textContent = labels[page]; closeMenu();
   if (page === "usage") loadUsage().catch(err => notice(err.message));
   if (page === "settings") loadSettings().catch(err => notice(err.message));
+  if (page === "translate") loadTranslations().catch(err => notice(err.message));
+  if (page === "chat") loadThreads().catch(err => notice(err.message));
 }
 document.querySelectorAll("[data-page]").forEach(el => { el.onclick = () => showPage(el.dataset.page); });
 function closeMenu() { $("sidebar").classList.remove("open"); $("mobile-scrim").hidden = true; $("mobile-menu").setAttribute("aria-expanded", "false"); }
@@ -185,9 +191,105 @@ async function loadHistory(reset = false) {
 $("history-filter").onchange = action(() => loadHistory(true)); $("history-more").onclick = action(() => loadHistory());
 $("library-refresh").onclick = action(async () => { await loadWorkspace(); if (!$("run-library").hidden) await loadHistory(true); });
 $("close-run").onclick = () => $("run-dialog").close();
+async function openReader(section) {
+  $("reader-title").textContent = section.display_title;
+  $("reader-content").replaceChildren(node("p", "Loading original passages…", "muted"));
+  $("reader-dialog").showModal();
+  const passages = await api(`/sections/${encodeURIComponent(section.section_id)}/passages`);
+  const header = node("div", null, "reader-meta");
+  header.append(node("span", `${passages.length} source passage${passages.length === 1 ? "" : "s"}`, "badge"), node("span", `Pages ${section.page_start ?? "—"}–${section.page_end ?? "—"}`, "muted"));
+  const body = node("article", null, "reader-prose");
+  passages.forEach(passage => {
+    const part = node("section", null, "reader-passage");
+    part.append(node("p", `${passage.chunk_id} · passage ${passage.chunk_index + 1}`, "tiny-label"));
+    passage.text.split(/\n\s*\n/).filter(Boolean).forEach(text => part.append(node("p", text)));
+    body.append(part);
+  });
+  const adapt = node("button", "Adapt this section", "button secondary");
+  adapt.onclick = () => { $("reader-dialog").close(); $("adapt-section").value = section.section_id; document.querySelector('[name="adapt-mode"][value="section"]').checked = true; modes(); showPage("adapt"); };
+  $("reader-content").replaceChildren(header, body, adapt);
+}
+$("close-reader").onclick = () => $("reader-dialog").close();
+
+function translationCard(job) {
+  const card = node("article", null, "translation-job");
+  const done = job.completed_segments + job.flagged_segments;
+  const head = node("div", null, "translation-job-head");
+  const title = node("div"); title.append(node("strong", job.book_title), node("p", `${done} of ${job.total_segments} passages · ${job.source_coverage_percent.toFixed(2)}% source coverage`, "muted"));
+  head.append(title, node("span", job.status.replaceAll("_", " "), "badge" + (job.flagged_segments || job.failed_segments ? " warn" : "")));
+  const track = node("div", null, "progress-track"), fill = node("span"); fill.style.width = `${Math.min(100, job.source_coverage_percent)}%`; track.append(fill);
+  const facts = node("div", null, "translation-facts");
+  for (const [label, value] of [["Clean", job.completed_segments], ["Flagged", job.flagged_segments], ["Failed", job.failed_segments], ["Pending", job.pending_segments]]) { const item = node("span"); item.append(node("b", value), document.createTextNode(` ${label}`)); facts.append(item); }
+  card.append(head, track, facts);
+  const note = node("p", job.exact_structural_coverage ? "Every source passage passed the automated structural checks." : "Coverage measures passage, paragraph, number, length, and truncation signals; it does not prove semantic equivalence.", "field-hint"); card.append(note);
+  const actions = node("div", null, "run-actions");
+  if (!job.exportable && job.pending_segments) {
+    const resume = node("button", state.translationRunning ? "Stop after this passage" : "Continue translation", "button primary"); resume.type = "button";
+    resume.onclick = () => state.translationRunning ? (state.translationRunning = false) : continueTranslation(job.job_id);
+    actions.append(resume);
+  }
+  if (job.failed_segments || job.flagged_segments) { const retry = node("button", "Retry flagged or failed passages", "button secondary"); retry.onclick = action(async () => { await api(`/translations/${job.job_id}/retry`, {method: "POST"}); await loadTranslations(); }); actions.append(retry); }
+  if (job.exportable) { const download = node("a", "Download full translation (.txt)", "button primary"); download.href = `/translations/${job.job_id}/export.txt`; actions.append(download); }
+  const report = node("a", "Download coverage report (.txt)", "button secondary"); report.href = `/translations/${job.job_id}/loss-report.txt`; actions.append(report);
+  card.append(actions, node("p", `Job ID: ${job.job_id}`, "field-hint")); return card;
+}
+async function loadTranslations() {
+  const jobs = await api("/translations");
+  $("translation-jobs").replaceChildren(...(jobs.length ? jobs.map(translationCard) : [node("p", "No complete-book translation jobs yet.", "muted")]));
+}
+async function continueTranslation(jobId) {
+  state.translationRunning = true; notice("");
+  try {
+    while (state.translationRunning) {
+      const job = await api(`/translations/${jobId}/next`, {method: "POST"});
+      $("translation-jobs").replaceChildren(translationCard(job));
+      if (job.exportable || (!job.pending_segments && job.failed_segments)) break;
+    }
+  } catch (err) { notice(err.message); }
+  finally { state.translationRunning = false; await loadTranslations().catch(() => {}); }
+}
+$("translation-form").onsubmit = action(async event => {
+  event.preventDefault();
+  const job = await api("/translations", {method: "POST", body: JSON.stringify({model_config_id: $("translation-model").value, profile_id: $("translation-profile").value})});
+  $("translation-jobs").replaceChildren(translationCard(job)); toast("Translation job created");
+});
+$("translation-refresh").onclick = action(loadTranslations);
+
+function renderChatMessage(message) {
+  const bubble = node("article", null, `chat-message ${message.role}`);
+  bubble.append(node("span", message.role === "user" ? "You" : "Book guide", "tiny-label"), node("p", message.content));
+  if (message.source_chunk_ids?.length) bubble.append(node("p", `Sources: ${message.source_chunk_ids.join(", ")}`, "chat-sources"));
+  return bubble;
+}
+async function openThread(id) {
+  const thread = await api(`/chat/threads/${id}`); state.activeThread = thread;
+  $("chat-scope").value = thread.scope; $("chat-section-field").hidden = thread.scope !== "section";
+  if (thread.section_id) $("chat-section").value = thread.section_id;
+  $("chat-model").value = thread.model_config_id; $("chat-profile").value = thread.profile_id;
+  $("chat-messages").replaceChildren(...(thread.messages.length ? thread.messages.map(renderChatMessage) : [node("p", "Ask your first question.", "quiet-empty")]));
+  $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
+}
+async function loadThreads() {
+  const threads = await api("/chat/threads");
+  $("chat-thread-list").replaceChildren(...threads.map(thread => { const button = node("button", null, "chat-thread"); button.type = "button"; button.append(node("strong", thread.title), node("span", thread.scope === "whole_book" ? "Whole book" : "One section", "muted")); button.onclick = action(() => openThread(thread.thread_id)); return button; }));
+}
+$("chat-scope").onchange = () => { $("chat-section-field").hidden = $("chat-scope").value !== "section"; state.activeThread = null; };
+$("chat-new").onclick = () => { state.activeThread = null; $("chat-messages").replaceChildren(node("p", "New conversation ready. Send a question to begin.", "quiet-empty")); $("chat-input").focus(); };
+$("chat-form").onsubmit = action(async event => {
+  event.preventDefault(); const content = $("chat-input").value.trim(); if (!content) return;
+  $("chat-send").disabled = true; notice("");
+  if (!state.activeThread) {
+    const section = state.sections.find(item => item.section_id === $("chat-section").value);
+    state.activeThread = await api("/chat/threads", {method: "POST", body: JSON.stringify({title: content.slice(0, 72), scope: $("chat-scope").value, section_id: $("chat-scope").value === "section" ? $("chat-section").value : null, model_config_id: $("chat-model").value, profile_id: $("chat-profile").value})});
+  }
+  $("chat-messages").append(renderChatMessage({role: "user", content, source_chunk_ids: []})); $("chat-input").value = "";
+  const waiting = renderChatMessage({role: "assistant", content: "Reading the relevant passages…", source_chunk_ids: []}); waiting.classList.add("pending"); $("chat-messages").append(waiting);
+  try { const reply = await api(`/chat/threads/${state.activeThread.thread_id}/messages`, {method: "POST", body: JSON.stringify({content})}); waiting.replaceWith(renderChatMessage(reply)); await loadThreads(); }
+  finally { $("chat-send").disabled = false; $("chat-messages").scrollTop = $("chat-messages").scrollHeight; }
+});
 async function loadUsage() {
   const summary = await api("/usage/summary"), grid = node("div", null, "metric-grid");
-  for (const [label, value] of [["Requests today", summary.requests_today], ["Completed today", summary.completed_runs], ["Tokens today (reported)", summary.total_tokens_today], ["Estimated cost (reported)", "$" + Number(summary.estimated_cost_today).toFixed(4)], ["Language pass rate", (summary.roman_urdu_pass_rate * 100).toFixed(0) + "%"], ["Active runs", summary.active_runs]]) {
+  for (const [label, value] of [["Model calls today", summary.requests_today], ["Adaptations", summary.adaptation_calls_today], ["Translation passages", summary.translation_calls_today], ["Chat answers", summary.chat_calls_today], ["Tokens today (reported)", summary.total_tokens_today], ["Estimated cost (reported)", "$" + Number(summary.estimated_cost_today).toFixed(4)], ["Language pass rate", (summary.roman_urdu_pass_rate * 100).toFixed(0) + "%"], ["Active adaptations", summary.active_runs]]) {
     const card = node("div", null, "panel metric"); card.append(node("span", label, "tiny-label"), node("strong", value)); grid.append(card);
   }
   $("usage-content").replaceChildren(grid, node("p", "Totals include reported usage only. Unknown provider usage is not a free request or a zero-cost guarantee.", "notice"));

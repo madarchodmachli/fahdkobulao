@@ -219,3 +219,101 @@ class LLMResult(BaseModel):
     total_tokens: int | None = None
     estimated_cost_usd: Decimal | None = None
     raw_response: dict[str, Any] | None = None
+
+
+class PassageResult(BaseModel):
+    chunk_id: str
+    section_id: str
+    section_title: str
+    chunk_index: int
+    page_start: int | None = None
+    page_end: int | None = None
+    text: str
+
+
+class TranslationCreate(BaseModel):
+    model_config_id: UUID
+    profile_id: str
+
+
+class TranslationSegmentResult(BaseModel):
+    segment_id: UUID
+    chunk_id: str
+    section_id: str
+    section_title: str
+    section_order: int
+    chunk_index: int
+    status: str
+    source_words: int
+    source_characters: int
+    translated_words: int | None = None
+    translated_characters: int | None = None
+    length_ratio: float | None = None
+    loss_flags: list[str] = Field(default_factory=list)
+    error_message: str | None = None
+
+
+class TranslationJobResult(BaseModel):
+    job_id: UUID
+    book_id: str
+    book_title: str
+    model_config_id: UUID
+    profile_id: str
+    status: str
+    total_segments: int
+    completed_segments: int
+    flagged_segments: int
+    failed_segments: int
+    pending_segments: int
+    source_words: int
+    source_characters: int
+    translated_words: int
+    translated_characters: int
+    source_coverage_percent: float
+    exact_structural_coverage: bool
+    exportable: bool
+    created_at: datetime
+    completed_at: datetime | None = None
+    next_segment: TranslationSegmentResult | None = None
+
+
+class ChatThreadCreate(BaseModel):
+    title: str = Field(default="New book conversation", min_length=1, max_length=160)
+    scope: Literal["whole_book", "section"] = "whole_book"
+    section_id: str | None = None
+    model_config_id: UUID
+    profile_id: str
+
+    @model_validator(mode="after")
+    def validate_scope(self) -> "ChatThreadCreate":
+        if self.scope == "section" and not self.section_id:
+            raise ValueError("section_id is required for a section chat")
+        if self.scope == "whole_book":
+            self.section_id = None
+        return self
+
+
+class ChatMessageCreate(BaseModel):
+    content: str = Field(min_length=1, max_length=6000)
+
+
+class ChatMessageResult(BaseModel):
+    message_id: UUID
+    role: str
+    content: str
+    status: str
+    source_chunk_ids: list[str] = Field(default_factory=list)
+    created_at: datetime
+    usage: UsageMetrics = Field(default_factory=UsageMetrics)
+
+
+class ChatThreadResult(BaseModel):
+    thread_id: UUID
+    title: str
+    scope: str
+    section_id: str | None = None
+    model_config_id: UUID
+    profile_id: str
+    created_at: datetime
+    updated_at: datetime
+    messages: list[ChatMessageResult] = Field(default_factory=list)

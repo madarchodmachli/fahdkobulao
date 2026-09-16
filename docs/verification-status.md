@@ -1,4 +1,4 @@
-# Verification record — 12 September 2026
+# Verification record — 16 September 2026
 
 ## Goal
 
@@ -6,7 +6,7 @@ A professional single-owner Roman Urdu adaptation website, deployed through GitH
 
 ## Implemented locally
 
-- Responsive website: owner login, section/scenario adaptation, comparison, history, usage, editable profiles/language/glossary settings, and API examples.
+- Responsive website: owner login, source reader, section/scenario adaptation, comparison, resumable full-book translation, TXT coverage/export, whole-book or section chat, history, usage, settings, and API examples.
 - Signed owner sessions, read-only-by-default workflow token, same-origin write checks, persistent login throttling, private database migration, and server-only secrets.
 - JSON/Markdown/plain-text exports restricted to validated completed runs.
 - Bounded generation, free-tier declaration checks, daily reservations, one-at-a-time generation, and durable request idempotency.
@@ -15,7 +15,7 @@ A professional single-owner Roman Urdu adaptation website, deployed through GitH
 
 ## Checks executed
 
-- Python suite: **70 passed, 4 skipped**. Three skipped tests require a real disposable PostgreSQL database; one is the live-provider placeholder.
+- Python suite: **77 passed, 4 skipped**. Three skipped tests require a real disposable PostgreSQL database; one is the live-provider placeholder.
 - Python compilation and installed dependency consistency checks passed.
 - Deployment file preflight passed. This does not validate a remote build or production environment.
 - Browser smoke: actual unconfigured login gate checked; desktop/mobile generation, history, comparison, glossary save, API example, and HTML injection protection passed with isolated API fixtures.
@@ -34,8 +34,8 @@ Storage doubles exercise service orchestration but cannot prove PostgreSQL persi
 
 GitHub Actions run [34707822687](https://github.com/madarchodmachli/fahdkobulao/actions/runs/34707822687) completed successfully in 1m11s. It installed dependencies, ran non-provider tests, applied both migrations to fresh PostgreSQL/pgvector, seeded settings, performed repeat immutable-corpus ingestion, ran deployment/database preflight, and verified real persistence and idempotent generation with a simulated provider.
 
-## Remaining deployment work
+## Current cloud state
 
-The plugin bulk-upload reviewer rejected the direct Vercel runtime upload above 200,000 bytes. GitHub is now available as the deployment source, so the remaining path is to link/import the repository in Vercel, configure production environment variables, migrate and seed Supabase, deploy, then verify owner login and an API export. Production credentials and a verified free-tier model still need configuration. No production Supabase migration, Vercel deployment, or live provider call has completed.
+The production Supabase project contains the verified immutable corpus (108 passages / 31 sections) and schema revision `0005_translation_fk_indexes`. The four translation/chat tables have RLS enabled, no browser-role policies, and covering foreign-key indexes. The base Vercel application is live at `https://fahdkobulao.vercel.app` and linked to GitHub.
 
-No push, remote CI run, Supabase migration, Vercel deployment, or live API export has completed. Deployment files and browser fixtures are not a deployed service.
+This translation/chat source change still needs its Git push, Vercel deployment, and live browser verification. No live model output can be tested until a provider-backed generator is configured and marked as free-tier in the model registry.

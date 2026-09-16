@@ -1,6 +1,6 @@
 # Cloud deployment
 
-This application is one private workspace for one owner. Vercel runs the website and Python API in one project; Supabase stores the corpus, adaptations, validation results, and usage. GitHub holds the versioned application and runs verification. The database and model credentials belong only in server environment variables.
+This application is one private workspace for one owner. Vercel runs the website and Python API in one project; Supabase stores the corpus, adaptations, complete-book translation audits, book-chat history, validation results, and usage. GitHub holds the versioned application and runs verification. The database and model credentials belong only in server environment variables.
 
 ## Free-tier boundaries
 
@@ -44,7 +44,7 @@ Push this repository to `madarchodmachli/fahdkobulao`, inspect its Actions resul
 
 Set the server configuration in Vercel before the production deployment. Scope production credentials to **Production**. A preview that receives production database credentials can mutate production data, so use protected previews without those credentials unless that access is deliberately needed. Do not copy database or model secrets into public browser variables.
 
-Use the generated `*.vercel.app` address; a custom domain is optional. Keep Fluid compute enabled, as the configured 300-second duration requires it on Hobby. Verify the resulting deployment before relying on it: the owner can sign in, corpus sections load, an adaptation can be saved when a model is configured, and exports are downloadable through the authenticated API.
+Use the generated `*.vercel.app` address; a custom domain is optional. Keep Fluid compute enabled, as the configured 300-second duration requires it on Hobby. Verify the resulting deployment before relying on it: the owner can sign in, original passages open from Library, translation and chat pages load, an adaptation can be saved when a model is configured, and exports are downloadable through the authenticated API.
 
 ### Production environment
 

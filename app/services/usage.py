@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import AdaptationProvenance, AppSetting, ModelConfig, Run
+from app.db.models import AdaptationProvenance, AppSetting, ChatMessage, ModelConfig, Run, TranslationSegment
 
 DEFAULT_SETTINGS = {
     "english_ratio_threshold": 0.25,
@@ -48,10 +48,25 @@ async def usage_summary(session: AsyncSession) -> dict:
         )
     )).one()
     data = dict(row._mapping)
+    translation = (await session.execute(select(
+        func.count(TranslationSegment.id).filter(TranslationSegment.attempt_count > 0, TranslationSegment.updated_at >= today).label("calls"),
+        func.coalesce(func.sum(TranslationSegment.total_tokens).filter(TranslationSegment.updated_at >= today), 0).label("tokens"),
+        func.coalesce(func.sum(TranslationSegment.estimated_cost_usd).filter(TranslationSegment.updated_at >= today), 0).label("cost"),
+    ))).one()
+    chat = (await session.execute(select(
+        func.count(ChatMessage.id).filter(ChatMessage.role == "assistant", ChatMessage.created_at >= today).label("calls"),
+        func.coalesce(func.sum(ChatMessage.total_tokens).filter(ChatMessage.role == "assistant", ChatMessage.created_at >= today), 0).label("tokens"),
+        func.coalesce(func.sum(ChatMessage.estimated_cost_usd).filter(ChatMessage.role == "assistant", ChatMessage.created_at >= today), 0).label("cost"),
+    ))).one()
     validated = data.pop("validated_total") or 0
     completed = data.pop("completed_total") or 0
     data["roman_urdu_pass_rate"] = compute_pass_rate(completed, validated)
-    data["estimated_cost_today"] = float(data["estimated_cost_today"] or 0)
+    data["adaptation_calls_today"] = int(data["requests_today"] or 0)
+    data["translation_calls_today"] = int(translation.calls or 0)
+    data["chat_calls_today"] = int(chat.calls or 0)
+    data["requests_today"] = data["adaptation_calls_today"] + data["translation_calls_today"] + data["chat_calls_today"]
+    data["total_tokens_today"] = int(data["total_tokens_today"] or 0) + int(translation.tokens or 0) + int(chat.tokens or 0)
+    data["estimated_cost_today"] = float(data["estimated_cost_today"] or 0) + float(translation.cost or 0) + float(chat.cost or 0)
     data["average_latency_ms"] = float(data["average_latency_ms"] or 0)
     return data
 

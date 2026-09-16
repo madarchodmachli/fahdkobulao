@@ -109,6 +109,7 @@ class LLMGateway:
             output_tokens=_value(usage, "completion_tokens"),
             total_tokens=_value(usage, "total_tokens"),
             estimated_cost_usd=cost_decimal,
+            raw_response={"finish_reason": _value(choices[0], "finish_reason")},
         )
 
     async def test_connection(self, model: ModelConfig) -> dict[str, Any]:

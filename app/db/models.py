@@ -157,3 +157,106 @@ class AppSetting(Base):
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     value: Mapped[Any] = mapped_column(JSONB, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class TranslationJob(Base):
+    __tablename__ = "translation_jobs"
+    __table_args__ = (
+        Index("translation_jobs_created_idx", "created_at"),
+        Index("translation_jobs_model_idx", "model_config_id"),
+        Index("translation_jobs_profile_idx", "profile_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    book_id: Mapped[str] = mapped_column(Text, nullable=False)
+    book_title: Mapped[str] = mapped_column(Text, nullable=False)
+    model_config_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("model_configs.id"), nullable=False)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("localization_profiles.id"), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="pending")
+    total_segments: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_words: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_characters: Mapped[int] = mapped_column(Integer, nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class TranslationSegment(Base):
+    __tablename__ = "translation_segments"
+    __table_args__ = (
+        UniqueConstraint("job_id", "chunk_id"),
+        Index("translation_segments_queue_idx", "job_id", "status", "section_order", "chunk_index"),
+        Index("translation_segments_chunk_idx", "chunk_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("translation_jobs.id", ondelete="CASCADE"), nullable=False)
+    chunk_id: Mapped[str] = mapped_column(ForeignKey("chunks.id"), nullable=False)
+    section_id: Mapped[str] = mapped_column(Text, nullable=False)
+    section_title: Mapped[str] = mapped_column(Text, nullable=False)
+    section_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_text: Mapped[str] = mapped_column(Text, nullable=False)
+    source_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    source_words: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_characters: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_paragraphs: Mapped[int] = mapped_column(Integer, nullable=False)
+    translated_text: Mapped[str | None] = mapped_column(Text)
+    translated_hash: Mapped[str | None] = mapped_column(Text)
+    translated_words: Mapped[int | None] = mapped_column(Integer)
+    translated_characters: Mapped[int | None] = mapped_column(Integer)
+    translated_paragraphs: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="pending")
+    loss_flags: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    validation_details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    total_tokens: Mapped[int | None] = mapped_column(Integer)
+    estimated_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ChatThread(Base):
+    __tablename__ = "chat_threads"
+    __table_args__ = (
+        Index("chat_threads_created_idx", "created_at"),
+        Index("chat_threads_model_idx", "model_config_id"),
+        Index("chat_threads_section_idx", "section_id"),
+        Index("chat_threads_profile_idx", "profile_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    section_id: Mapped[str | None] = mapped_column(Text)
+    model_config_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("model_configs.id"), nullable=False)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("localization_profiles.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        Index("chat_messages_thread_created_idx", "thread_id", "created_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    thread_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=False)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="completed")
+    source_chunk_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    total_tokens: Mapped[int | None] = mapped_column(Integer)
+    estimated_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
