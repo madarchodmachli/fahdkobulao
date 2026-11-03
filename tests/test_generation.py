@@ -123,6 +123,12 @@ def test_parameters_bound_time_and_output() -> None:
     assert "free_tier" not in parameters
 
 
+def test_openai_reasoning_models_use_max_completion_tokens() -> None:
+    parameters = generation_parameters({"free_tier": True}, "openai/gpt-6.1-terra")
+    assert parameters["max_completion_tokens"] == 5000
+    assert "max_tokens" not in parameters
+
+
 @pytest.mark.asyncio
 async def test_successful_run_retrievable_with_provenance_and_usage(memory_database, context, monkeypatch) -> None:
     req = memory_database.request()

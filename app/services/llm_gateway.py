@@ -33,7 +33,7 @@ def safe_provider_message(exc: BaseException) -> str:
     return "The model provider could not complete the request. Check its configuration and try again."
 
 
-def generation_parameters(parameters: dict[str, Any] | None) -> dict[str, Any]:
+def generation_parameters(parameters: dict[str, Any] | None, model_name: str | None = None) -> dict[str, Any]:
     settings = get_settings()
     configured = {key: value for key, value in (parameters or {}).items() if value is not None}
     if configured.keys() - ALLOWED_PARAMETERS:
@@ -52,7 +52,10 @@ def generation_parameters(parameters: dict[str, Any] | None) -> dict[str, Any]:
             if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= output_cap:
                 raise ValueError("Output token limit exceeds the configured maximum")
     if "max_tokens" not in configured and "max_completion_tokens" not in configured:
-        configured["max_tokens"] = output_cap
+        # Current OpenAI reasoning models reject the legacy max_tokens field.
+        # Other LiteLLM providers continue to use the portable max_tokens name.
+        token_field = "max_completion_tokens" if (model_name or "").startswith("openai/gpt-") else "max_tokens"
+        configured[token_field] = output_cap
     # Retried calls have an explicit, persisted attempt in the orchestration layer.
     configured["num_retries"] = 0
     return configured
@@ -69,7 +72,7 @@ class LLMGateway:
         if not getattr(model, "enabled", True):
             raise ValueError("Model is disabled")
         api_key, api_base = resolve_credentials(model)
-        parameters = generation_parameters(model.parameters)
+        parameters = generation_parameters(model.parameters, model.litellm_model)
         try:
             async with asyncio.timeout(parameters["timeout"]):
                 response = await acompletion(

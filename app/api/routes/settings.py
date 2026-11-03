@@ -31,6 +31,7 @@ async def settings(session: AsyncSession = Depends(get_session)) -> dict:
         "glossary": next((row.value for row in rows if row.key == "glossary"), load_glossary().model_dump()),
         "dense_retrieval_enabled": config.enable_dense_retrieval,
         "embedding_model_configured": bool(config.embedding_litellm_model and config.embedding_api_key),
+        "free_only_mode": config.free_only_mode,
     }
 
 

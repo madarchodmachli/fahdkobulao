@@ -1,7 +1,7 @@
 "use strict";
 // No provider keys or workflow tokens are stored in the browser.
 const $ = id => document.getElementById(id);
-const state = {sections: [], profiles: [], models: [], page: "adapt", offset: 0, busy: false, translationRunning: false, activeThread: null};
+const state = {sections: [], profiles: [], models: [], page: "adapt", offset: 0, busy: false, translationRunning: false, activeThread: null, freeOnlyMode: true};
 const labels = {adapt: "Adapt", library: "Library", translate: "Translate book", chat: "Book chat", compare: "Compare models", usage: "Usage", settings: "Settings & API"};
 function node(tag, text, className) {
   const el = document.createElement(tag);
@@ -74,7 +74,7 @@ async function loadWorkspace() {
   options("translation-model", available, "id", m => m.display_name);
   options("chat-model", available, "id", m => m.display_name);
   $("model-notice").hidden = !!available.length;
-  $("model-notice").textContent = "No generation model is ready. Configure a free-tier model and credentials in your server environment, seed the model registry, then refresh.";
+  $("model-notice").textContent = "No generation model is ready. Configure a model ID and credentials in your server environment, sync the registry, then test the connection.";
   $("compare-models").replaceChildren(...available.map(m => {
     const label = node("label", null, "model-choice"), input = node("input"); input.type = "checkbox"; input.value = m.id; input.onchange = readyButtons;
     label.append(input, node("span", m.display_name)); return label;
@@ -299,14 +299,16 @@ setInterval(() => { if (state.page === "usage" && !document.hidden && !$("worksp
 function renderModels() {
   $("settings-models").replaceChildren(...state.models.map(model => {
     const row = node("div", null, "model-setting"), detail = node("div"), actions = node("div");
-    detail.append(node("strong", model.display_name), node("p", `${model.available ? "Configured" : "Not ready"} · ${model.enabled ? "Enabled" : "Disabled"} · ${model.parameters?.free_tier === true ? "Free-tier confirmed" : "Free tier not confirmed"}`, "field-hint"));
-    if (model.parameters?.free_tier !== true) { const confirmFree = node("button", "Confirm free tier", "button secondary"); confirmFree.type = "button"; confirmFree.onclick = action(async () => { if (!window.confirm("Confirm only if your provider currently offers this model within a free allowance with no paid fallback.")) return; await put(`/models/${model.id}`, {parameters: {...model.parameters, free_tier: true}}); await loadWorkspace(); toast("Free-tier declaration saved"); }); actions.append(confirmFree); }
+    const billing = state.freeOnlyMode ? (model.parameters?.free_tier === true ? "Free-tier confirmed" : "Free tier not confirmed") : "Paid provider";
+    detail.append(node("strong", model.display_name), node("p", `${model.available ? "Configured" : "Not ready"} · ${model.enabled ? "Enabled" : "Disabled"} · ${billing}`, "field-hint"));
+    if (state.freeOnlyMode && model.parameters?.free_tier !== true) { const confirmFree = node("button", "Confirm free tier", "button secondary"); confirmFree.type = "button"; confirmFree.onclick = action(async () => { if (!window.confirm("Confirm only if your provider currently offers this model within a free allowance with no paid fallback.")) return; await put(`/models/${model.id}`, {parameters: {...model.parameters, free_tier: true}}); await loadWorkspace(); toast("Free-tier declaration saved"); }); actions.append(confirmFree); }
     if (model.litellm_model) { const test = node("button", "Test", "button secondary"); test.type = "button"; test.onclick = action(async () => { const result = await api(`/models/${model.id}/test`, {method: "POST"}); await loadWorkspace(); toast(result.available ? "Model connection succeeded" : result.error); }); actions.append(test); }
     row.append(detail, actions); return row;
   }));
 }
 async function loadSettings() {
   const data = await api("/settings");
+  state.freeOnlyMode = data.free_only_mode !== false;
   $("english-ratio").value = data.values.english_ratio_threshold ?? 0.25;
   $("english-words").value = data.values.maximum_consecutive_english_words ?? 5;
   $("glossary-json").value = JSON.stringify(data.glossary, null, 2);

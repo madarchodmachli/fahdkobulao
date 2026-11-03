@@ -1,6 +1,6 @@
 models:
   - config_key: primary
-    display_name: Primary model
+    display_name: GPT-6.1 Terra · Literal translator
     litellm_model_env: PRIMARY_LITELLM_MODEL
     api_key_env: PRIMARY_LLM_API_KEY
     api_base_env: PRIMARY_LLM_API_BASE
@@ -11,7 +11,7 @@ models:
       timeout: 75
       free_tier: false
   - config_key: secondary
-    display_name: Secondary model
+    display_name: Claude Haiku 5.5 · Book chat
     litellm_model_env: SECONDARY_LITELLM_MODEL
     api_key_env: SECONDARY_LLM_API_KEY
     api_base_env: SECONDARY_LLM_API_BASE
@@ -22,13 +22,13 @@ models:
       timeout: 75
       free_tier: false
   - config_key: reviewer
-    display_name: Roman Urdu reviewer
+    display_name: Gemini 3.8 Flash · Integrity reviewer
     litellm_model_env: REVIEWER_LITELLM_MODEL
     api_key_env: REVIEWER_LLM_API_KEY
     api_base_env: REVIEWER_LLM_API_BASE
     role: reviewer
     priority: 30
-    enabled: false
+    enabled: true
     parameters:
       timeout: 75
       free_tier: false

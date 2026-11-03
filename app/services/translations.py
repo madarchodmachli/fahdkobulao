@@ -65,9 +65,9 @@ async def _ready_model(session: AsyncSession, model_id: UUID) -> ModelConfig:
     if model is None or not model.enabled or not model.available or model.role != "generator":
         raise HTTPException(422, "Select an available generation model")
     try:
-        generation_parameters(model.parameters)
+        generation_parameters(model.parameters, model.litellm_model)
     except (ValueError, TypeError):
-        raise HTTPException(422, "The selected model is not valid for free-only generation") from None
+        raise HTTPException(422, "The selected model has invalid generation settings") from None
     return model
 
 
