@@ -1,0 +1,139 @@
+version: 1
+title: Roman Urdu Studio knowledge base
+description: Operating instructions, guarantees, and verification points for every workspace component.
+components:
+  - id: adapt
+    title: Adapt
+    purpose: Turn one source section or a described situation into culturally localized Roman Urdu with paragraph-level provenance.
+    instructions:
+      - Choose Book section for an ordered section adaptation, or A situation for source retrieval across the book.
+      - Choose a localization profile and generation model, add optional direction, then generate.
+      - Open Source references & validation to inspect passage IDs, transformations, and language checks.
+      - Export a completed run as Markdown, JSON, or plain text.
+    guarantees:
+      - Section mode loads every passage in the selected section plus continuity context when capacity allows.
+      - Scenario mode identifies relevant passages; it is intentionally not a whole-book summary mode.
+      - Completed output keeps paragraph-level source IDs and deterministic Roman Urdu checks.
+      - When enabled, the Gemini integrity reviewer must also pass before an adaptation is exportable.
+    api:
+      - POST /generate
+      - GET /runs/{run_id}
+      - GET /runs/{run_id}/export
+
+  - id: library
+    title: Library
+    purpose: Read the immutable source corpus and reopen saved adaptation runs.
+    instructions:
+      - Search the 31-section source collection by title.
+      - Open a section to read every original passage in canonical order.
+      - Use Adapt this section to send the selected section directly to Adapt.
+      - Switch to Adaptation history to inspect completed, failed, or review-required runs.
+    guarantees:
+      - The canonical corpus contains 108 unique passages, 31 sections, and 27 chapters.
+      - The first-to-last passage chain and source checksum are verified during ingestion.
+    api:
+      - GET /corpus/summary
+      - GET /sections
+      - GET /sections/{section_id}/passages
+      - GET /runs
+
+  - id: translate
+    title: Translate book
+    purpose: Literally translate all 108 source passages into Roman Urdu without silently skipping failed work.
+    instructions:
+      - Create one translation job with the literal translator and chosen localization profile.
+      - Continue the job; progress is saved after each source passage and can be resumed.
+      - Retry every flagged or failed passage until the audit is clean.
+      - Download both the complete translation and the plain-text coverage report.
+    guarantees:
+      - Each source passage has exactly one persisted translation segment in a job.
+      - Export remains locked until every source passage has a saved translation.
+      - The audit checks paragraph counts, numbers, length anomalies, script, and provider truncation.
+      - When enabled, the Gemini integrity reviewer flags material omissions, unsupported additions, and meaning changes.
+    api:
+      - POST /translations
+      - POST /translations/{job_id}/next
+      - POST /translations/{job_id}/retry
+      - GET /translations/{job_id}/export.txt
+      - GET /translations/{job_id}/loss-report.txt
+
+  - id: chat
+    title: Book chat
+    purpose: Discuss either the complete book or one complete section with source-grounded citations.
+    instructions:
+      - Choose The whole book to load all 108 passages, or choose a section to load every passage in that section.
+      - Select the Book chat model and cultural profile, then ask in English or Roman Urdu.
+      - Check the coverage line under every answer; complete-book answers must show 108/108 passages.
+      - Expand cited source IDs when you want to trace a claim back to the Library.
+    guarantees:
+      - Whole-book mode supplies all 108 passages in canonical order on every answer.
+      - Section mode supplies the complete selected section, not a ranked subset.
+      - Answers distinguish source claims from explanation and cite passage IDs.
+    api:
+      - POST /chat/threads
+      - POST /chat/threads/{thread_id}/messages
+      - GET /chat/threads/{thread_id}
+
+  - id: compare
+    title: Compare models
+    purpose: Compare two or three models against the same source context and localization instructions.
+    instructions:
+      - Choose a section or situation, a shared profile, and at least two available models.
+      - Submit once; every model receives the same frozen context hash.
+      - Compare output, provenance, validation results, latency, token usage, and estimated cost.
+    guarantees:
+      - Models cannot receive different retrieved passages within one comparison group.
+      - Every result is saved even when another model fails.
+    api:
+      - POST /compare
+      - GET /runs?comparison_group_id={group_id}
+
+  - id: usage
+    title: Usage
+    purpose: Monitor model calls, tokens, estimated provider cost, latency, and validation outcomes.
+    instructions:
+      - Refresh to see current UTC-day totals.
+      - Use Translation passages and Chat answers to distinguish long workflows from adaptations.
+      - Treat estimated cost as guidance; provider billing remains authoritative.
+    guarantees:
+      - Unknown provider usage is shown as unknown rather than falsely reported as zero.
+      - Saved translation and chat usage is included alongside adaptation runs.
+    api:
+      - GET /usage/summary
+      - GET /usage/models
+      - GET /usage/validation
+
+  - id: settings
+    title: Settings & models
+    purpose: Manage provider availability, localization profiles, language validation, glossary rules, and API access.
+    instructions:
+      - Sync environment after changing Vercel model variables, then test each model connection.
+      - Edit cultural profiles and glossary rules before starting a large translation.
+      - Keep provider credentials in Vercel secrets; only environment-variable names appear in the browser.
+      - Use the authenticated API reference for request and response schemas.
+    guarantees:
+      - Provider secrets are resolved only on the server.
+      - Model connection tests use a minimal completion and save availability status.
+    api:
+      - GET /models
+      - POST /models/sync
+      - POST /models/{model_id}/test
+      - GET /settings
+      - PUT /settings
+
+  - id: api
+    title: API & automation
+    purpose: Retrieve saved output and integrate controlled generation with other personal workflows.
+    instructions:
+      - Use the workflow bearer token from a server-side secret store.
+      - Read saved runs, translations, chat threads, corpus metadata, and this knowledge base through GET endpoints.
+      - Enable workflow writes deliberately before calling generation endpoints from an automation.
+      - Reuse an Idempotency-Key when retrying the same adaptation or comparison request.
+    guarantees:
+      - The workflow token is read-only unless workflow writes are explicitly enabled.
+      - Owner-session writes require same-origin requests.
+    api:
+      - GET /knowledge-base
+      - GET /docs
+      - GET /health
+

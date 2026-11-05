@@ -1,19 +1,31 @@
-Review the supplied title and paragraphs for natural Roman Urdu.
+{task}
 
 Return JSON only:
 
 {
   "passed": true,
-  "score": 0.0,
-  "issues": [],
-  "suggested_repairs": []
+  "score": 1.0,
+  "omissions": [],
+  "unsupported_additions": [],
+  "meaning_changes": [],
+  "notes": []
 }
 
 Evaluate:
-- Latin-script Roman Urdu
-- Natural phrasing
-- Excessive English
-- Awkward literal translation
-- Consistency with the supplied glossary
+- every material source claim and qualification is represented
+- examples, names, numbers, headings, and deliberate repetition are preserved
+- the candidate does not add advice or claims absent from the source
+- localization does not reverse, soften, or distort the source meaning
+- Roman Urdu is Latin script
+
+Mark passed false when any omission, unsupported addition, or meaning change is material. Put each concrete problem in the matching list. Do not invent a problem merely because wording differs.
 
 Do not rewrite the text.
+
+<SOURCE_MATERIAL>
+{source_material}
+</SOURCE_MATERIAL>
+
+<CANDIDATE>
+{candidate}
+</CANDIDATE>

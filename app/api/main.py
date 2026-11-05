@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from pathlib import Path
 from sqlalchemy import func, select, text
 
-from app.api.routes import auth, chat, compare, corpus, generate, models, profiles, runs, sections, settings, translations, usage
+from app.api.routes import auth, chat, compare, corpus, generate, knowledge_base, models, profiles, runs, sections, settings, translations, usage
 from app.core.security import COOKIE_NAME, auth_configured, same_origin, valid_session, valid_workflow_token
 from app.core.config import get_settings
 from app.core.database import SessionFactory
@@ -38,7 +38,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Roman Urdu Book Localization RAG", version="0.1.0", default_response_class=ORJSONResponse, lifespan=lifespan)
 
-for router in (corpus.router, sections.router, profiles.router, models.router, generate.router, compare.router, runs.router, translations.router, chat.router, usage.router, settings.router):
+for router in (corpus.router, sections.router, profiles.router, models.router, generate.router, compare.router, runs.router, translations.router, chat.router, usage.router, settings.router, knowledge_base.router):
     app.include_router(router)
 app.include_router(auth.router)
 
@@ -53,7 +53,7 @@ async def owner_access(request: Request, call_next):
         if not auth_configured(config):
             error = (503, "Owner access must be configured before using the API")
         elif valid_workflow_token(request, config):
-            allowed_read = path.startswith(("/runs", "/sections", "/profiles", "/usage", "/corpus/summary", "/translations", "/chat"))
+            allowed_read = path.startswith(("/runs", "/sections", "/profiles", "/usage", "/corpus/summary", "/translations", "/chat", "/knowledge-base"))
             allowed_write = config.workflow_writes_enabled and (
                 path in {"/generate", "/compare", "/translations", "/chat/threads"}
                 or (path.startswith("/translations/") and path.endswith(("/next", "/retry")))

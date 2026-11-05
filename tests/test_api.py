@@ -61,3 +61,8 @@ def test_no_secret_values_in_model_response() -> None:
     assert "secret-value" not in str(response)
     assert response["api_key_env"] == "PRIMARY_LLM_API_KEY"
 
+
+def test_knowledge_base_route_is_registered() -> None:
+    paths = set(main.app.openapi()["paths"])
+    assert "/knowledge-base" in paths
+

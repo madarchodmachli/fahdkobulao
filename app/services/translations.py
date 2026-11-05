@@ -15,6 +15,7 @@ from app.db.models import Chunk, LocalizationProfile, ModelConfig, Run, Translat
 from app.domain.schemas import TranslationCreate, TranslationJobResult, TranslationSegmentResult
 from app.services.llm_gateway import gateway, generation_parameters, safe_provider_message
 from app.services.prompt_builder import prompt
+from app.services.reviewer import review_translation
 
 WORD = re.compile(r"\S+")
 NUMBER = re.compile(r"\b\d+(?:[.,]\d+)*\b")
@@ -211,6 +212,16 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
             translated = match.group(1).strip()
         finish_reason = (result.raw_response or {}).get("finish_reason")
         flags, details = audit_translation(segment.source_text, translated, finish_reason)
+        review = await review_translation(
+            session,
+            chunk_id=segment.chunk_id,
+            source=segment.source_text,
+            translated=translated,
+        )
+        if review.validation is not None:
+            details["reviewer_check"] = review.validation.model_dump(mode="json")
+            if not review.validation.passed:
+                flags.append("semantic_review_failed")
         words, chars, paragraphs = _count(translated)
         segment.translated_text = translated
         segment.translated_hash = hashlib.sha256(translated.encode()).hexdigest()
@@ -220,10 +231,12 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
         segment.loss_flags = flags
         segment.validation_details = details
         segment.status = "flagged" if flags else "completed"
-        segment.input_tokens = result.input_tokens
-        segment.output_tokens = result.output_tokens
-        segment.total_tokens = result.total_tokens
-        segment.estimated_cost_usd = result.estimated_cost_usd
+        review_usage = review.usage
+        segment.input_tokens = sum(value for value in (result.input_tokens, getattr(review_usage, "input_tokens", None)) if value is not None) or None
+        segment.output_tokens = sum(value for value in (result.output_tokens, getattr(review_usage, "output_tokens", None)) if value is not None) or None
+        segment.total_tokens = sum(value for value in (result.total_tokens, getattr(review_usage, "total_tokens", None)) if value is not None) or None
+        costs = [value for value in (result.estimated_cost_usd, getattr(review_usage, "estimated_cost_usd", None)) if value is not None]
+        segment.estimated_cost_usd = sum(costs) if costs else None
         segment.completed_at = datetime.now(UTC)
         segment.processing_started_at = None
         await session.commit()

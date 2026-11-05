@@ -10,7 +10,7 @@ from app.db.models import AdaptationProvenance, AppSetting, ChatMessage, ModelCo
 DEFAULT_SETTINGS = {
     "english_ratio_threshold": 0.25,
     "maximum_consecutive_english_words": 5,
-    "reviewer_enabled": False,
+    "reviewer_enabled": True,
     "retrieval_dense_weight": 0.65,
     "retrieval_lexical_weight": 0.35,
     "maximum_context_chunks": 8,
