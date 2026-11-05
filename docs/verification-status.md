@@ -15,7 +15,7 @@ A professional single-owner Roman Urdu adaptation website, deployed through GitH
 
 ## Checks executed
 
-- Python suite: **91 passed, 4 skipped**. The skipped tests require disposable infrastructure or explicit live-provider execution.
+- Python suite: **92 passed, 4 skipped**. The skipped tests require disposable infrastructure or explicit live-provider execution.
 - Python compilation and installed dependency consistency checks passed.
 - Deployment file preflight passed. This does not validate a remote build or production environment.
 - Browser smoke: actual unconfigured login gate checked; desktop/mobile generation, history, comparison, glossary save, API example, and HTML injection protection passed with isolated API fixtures.
