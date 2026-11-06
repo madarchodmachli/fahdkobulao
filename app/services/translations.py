@@ -15,6 +15,7 @@ from app.db.models import Chunk, LocalizationProfile, ModelConfig, Run, Translat
 from app.domain.schemas import TranslationCreate, TranslationJobResult, TranslationSegmentResult
 from app.services.llm_gateway import gateway, generation_parameters, safe_provider_message
 from app.services.prompt_builder import prompt
+from app.services.reviewer import review_translation
 
 WORD = re.compile(r"\S+")
 NUMBER = re.compile(r"\b\d+(?:[.,]\d+)*\b")
@@ -58,6 +59,18 @@ def audit_translation(source: str, translated: str, finish_reason: str | None = 
         "measurement_note": "Structural coverage detects omissions and truncation risk; it cannot prove semantic equivalence.",
     }
     return flags, details
+
+
+def _combined_usage(primary, reviewer, field: str, *, review_attempted: bool):
+    primary_value = getattr(primary, field)
+    if not review_attempted:
+        return primary_value
+    if reviewer is None:
+        return None
+    reviewer_value = getattr(reviewer, field)
+    if primary_value is None or reviewer_value is None:
+        return None
+    return primary_value + reviewer_value
 
 
 async def _ready_model(session: AsyncSession, model_id: UUID) -> ModelConfig:
@@ -211,6 +224,16 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
             translated = match.group(1).strip()
         finish_reason = (result.raw_response or {}).get("finish_reason")
         flags, details = audit_translation(segment.source_text, translated, finish_reason)
+        review = await review_translation(
+            session,
+            chunk_id=segment.chunk_id,
+            source=segment.source_text,
+            translated=translated,
+        )
+        if review.validation is not None:
+            details["reviewer_check"] = review.validation.model_dump(mode="json")
+            if not review.validation.passed:
+                flags.append("semantic_review_failed")
         words, chars, paragraphs = _count(translated)
         segment.translated_text = translated
         segment.translated_hash = hashlib.sha256(translated.encode()).hexdigest()
@@ -220,10 +243,16 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
         segment.loss_flags = flags
         segment.validation_details = details
         segment.status = "flagged" if flags else "completed"
-        segment.input_tokens = result.input_tokens
-        segment.output_tokens = result.output_tokens
-        segment.total_tokens = result.total_tokens
-        segment.estimated_cost_usd = result.estimated_cost_usd
+        review_attempted = review.validation is not None
+        segment.input_tokens = _combined_usage(result, review.usage, "input_tokens", review_attempted=review_attempted)
+        segment.output_tokens = _combined_usage(result, review.usage, "output_tokens", review_attempted=review_attempted)
+        segment.total_tokens = _combined_usage(result, review.usage, "total_tokens", review_attempted=review_attempted)
+        segment.estimated_cost_usd = _combined_usage(
+            result,
+            review.usage,
+            "estimated_cost_usd",
+            review_attempted=review_attempted,
+        )
         segment.completed_at = datetime.now(UTC)
         segment.processing_started_at = None
         await session.commit()

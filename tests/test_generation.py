@@ -9,9 +9,10 @@ import json
 import pytest
 
 from app.core.exceptions import ProviderError
-from app.domain.schemas import AdaptationRequest, LLMResult, RunResult
+from app.domain.schemas import AdaptationRequest, LLMResult, RunResult, ValidationResult
 from app.services.generation import generate_validated_candidate, parse_generated_adaptation, run_adaptation
 from app.services.llm_gateway import LLMGateway, generation_parameters
+from app.services.reviewer import ReviewOutcome
 
 
 def roman_candidate(chunk_id: str) -> str:
@@ -146,6 +147,49 @@ async def test_successful_run_retrievable_with_provenance_and_usage(memory_datab
     assert saved["status"] == "completed"
     assert saved["output_text"] == result.output_markdown
     assert saved["metadata_json"]["attempts"][0]["candidate"] == candidate
+
+
+@pytest.mark.asyncio
+async def test_integrity_reviewer_blocks_failed_adaptation_and_tracks_usage(memory_database, context, monkeypatch) -> None:
+    candidate = roman_candidate(context.source_passages[0].chunk_id)
+
+    async def generate(_model, _messages):
+        return LLMResult(
+            text=candidate,
+            model="generator",
+            input_tokens=100,
+            output_tokens=50,
+            total_tokens=150,
+            estimated_cost_usd=Decimal("0.001"),
+        )
+
+    async def review(_session, _context, _generated):
+        return ReviewOutcome(
+            validation=ValidationResult(
+                passed=False,
+                details={"omissions": ["A material example is missing"]},
+            ),
+            usage=LLMResult(
+                text='{"passed":false}',
+                model="reviewer",
+                input_tokens=20,
+                output_tokens=5,
+                total_tokens=25,
+                estimated_cost_usd=Decimal("0.0001"),
+            ),
+        )
+
+    monkeypatch.setattr("app.services.generation.gateway.generate", generate)
+    monkeypatch.setattr("app.services.generation.review_adaptation", review)
+    result = await run_adaptation(memory_database.session(), memory_database.request(), fixed_context=context)
+    assert result.status == "validation_failed"
+    assert result.exportable is False
+    assert result.validation["reviewer_check"]["passed"] is False
+    assert result.usage.total_tokens == 175
+    assert result.usage.estimated_cost_usd == Decimal("0.0011")
+    saved = memory_database.saved_runs[result.run_id]
+    assert saved["reviewer_check_passed"] is False
+    assert saved["metadata_json"]["attempts"][-1]["kind"] == "integrity_review"
 
 
 @pytest.mark.asyncio

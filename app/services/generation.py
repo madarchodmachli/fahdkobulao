@@ -41,6 +41,7 @@ from app.services.prompt_builder import build_adaptation_messages, build_format_
 from app.services.provenance import persist_provenance
 from app.services.retrieval import retrieve_scenario, retrieve_section
 from app.services.roman_urdu import validate_generated_adaptation
+from app.services.reviewer import review_adaptation
 
 JSON_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.IGNORECASE | re.DOTALL)
 REQUEST_TIMEOUT_SECONDS = 230.0
@@ -305,6 +306,26 @@ async def run_adaptation(
             )
             generated = execution.generated
             validation = execution.validation or invalid_structure_validation()
+            if generated is not None and validation.passed:
+                review = await review_adaptation(session, context, generated)
+                if review.validation is not None:
+                    validation.reviewer_check = review.validation
+                    validation.passed = validation.passed and review.validation.passed
+                    review_attempt = {
+                        "kind": "integrity_review",
+                        "status": "succeeded" if review.usage is not None else "failed",
+                    }
+                    if review.usage is not None:
+                        review_attempt.update(review.usage.model_dump(
+                            mode="json",
+                            include=set(USAGE_FIELDS) | {"model"},
+                        ))
+                    else:
+                        review_attempt["error_message"] = review.validation.details.get(
+                            "error",
+                            "Integrity review failed",
+                        )
+                    execution.attempts.append(review_attempt)
             _apply_execution(run, execution)
             run.validation_details = validation.model_dump(mode="json")
             run.script_check_passed = validation.script_check.passed
@@ -321,7 +342,11 @@ async def run_adaptation(
             else:
                 run.status = "validation_failed"
                 run.error_type = "validation_error"
-                run.error_message = "Generated output did not pass required Roman Urdu validation"
+                run.error_message = (
+                    "Generated output did not pass the independent source-integrity review"
+                    if validation.reviewer_check and not validation.reviewer_check.passed
+                    else "Generated output did not pass required Roman Urdu validation"
+                )
             run.completed_at = datetime.now(UTC)
             run.latency_ms = int((perf_counter() - started) * 1000)
             await session.commit()

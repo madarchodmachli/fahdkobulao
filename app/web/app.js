@@ -311,6 +311,7 @@ async function loadSettings() {
   state.freeOnlyMode = data.free_only_mode !== false;
   $("english-ratio").value = data.values.english_ratio_threshold ?? 0.25;
   $("english-words").value = data.values.maximum_consecutive_english_words ?? 5;
+  $("reviewer-enabled").checked = data.values.reviewer_enabled === true;
   $("glossary-json").value = JSON.stringify(data.glossary, null, 2);
   $("retrieval-status").textContent = data.dense_retrieval_enabled ? "Optional dense retrieval enabled." : "Optional embeddings are off. Source retrieval remains available.";
   renderModels(); editProfile(); apiExample();
@@ -319,7 +320,7 @@ $("settings-refresh").onclick = action(async () => { await loadWorkspace(); awai
 $("sync-models").onclick = action(async () => { state.models = await api("/models/sync", {method: "POST"}); await loadWorkspace(); toast("Model environment synchronized"); });
 $("settings-profile").onchange = editProfile;
 $("profile-form").onsubmit = action(async event => { event.preventDefault(); await put(`/profiles/${encodeURIComponent($("settings-profile").value)}`, {description: $("settings-profile-description").value, rules: JSON.parse($("settings-profile-rules").value), enabled: $("settings-profile-enabled").checked}); await loadWorkspace(); toast("Profile saved"); });
-$("validation-form").onsubmit = action(async event => { event.preventDefault(); await put("/settings", {values: {english_ratio_threshold: Number($("english-ratio").value), maximum_consecutive_english_words: Number($("english-words").value)}}); toast("Language checks saved"); });
+$("validation-form").onsubmit = action(async event => { event.preventDefault(); await put("/settings", {values: {english_ratio_threshold: Number($("english-ratio").value), maximum_consecutive_english_words: Number($("english-words").value), reviewer_enabled: $("reviewer-enabled").checked}}); toast("Language and integrity checks saved"); });
 $("glossary-form").onsubmit = action(async event => { event.preventDefault(); await put("/settings/glossary", {glossary: JSON.parse($("glossary-json").value)}); toast("Glossary saved"); });
 function apiExample() { $("api-example").textContent = `curl --fail '${location.origin}/runs/RUN_ID/export?format=${$("api-format").value}' \\\n+  --header "Authorization: Bearer $WORKFLOW_API_TOKEN"`; }
 $("api-format").onchange = apiExample;

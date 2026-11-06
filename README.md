@@ -4,13 +4,13 @@ A private, single-owner website for reading and adapting the supplied Talking to
 
 ## Status
 
-The base application is deployed at `https://fahdkobulao.vercel.app` and its immutable 108-passage corpus is stored in Supabase. The complete-book translation and chat schema is applied; the current source still needs to be pushed and deployed after this change. A generation model remains required before translation, adaptation, or chat can produce model output.
+The application is deployed at `https://fahdkobulao.vercel.app` and its immutable 108-passage corpus is stored in Supabase. The model stack uses GPT for generation, Claude for book chat, and Gemini as an independent source-integrity reviewer.
 
 ## Architecture
 
 - FastAPI serves a responsive HTML/CSS/JavaScript website at `/` and the protected API.
 - PostgreSQL/pgvector stores the immutable 108 chunks, 31 sections, 27 chapters, profiles, glossary edits, adaptation runs, one-to-one translation segments, audit data, chat threads, and usage.
-- LiteLLM provides bounded generation and comparison. Provider keys remain server-side.
+- LiteLLM provides bounded generation, chat, comparison, and a separate Gemini integrity-review pass. Provider keys remain server-side.
 - One owner password and signed HttpOnly session protect the website; a separate workflow token is read-only by default.
 - Vercel configuration excludes raw source, local secrets, and the legacy Streamlit UI. Cloud cold starts do not migrate or ingest data.
 
@@ -39,15 +39,15 @@ Open [the website](http://localhost:8000), sign in, and use Adapt, Library, Tran
 
 Docker remains an optional local path: configure `.env`, then `docker compose up --build`. The new website is port 8000. The legacy Streamlit client does not participate in the browser session; do not expose it publicly or disable API authentication to deploy it.
 
-## Free-tier generation
+## Model configuration
 
-Set `PRIMARY_LITELLM_MODEL` and `PRIMARY_LLM_API_KEY` on the server; optionally configure `SECONDARY_*`. Confirm the provider account has a genuinely free allowance with no paid fallback or automatic overage.
+Set `PRIMARY_LITELLM_MODEL` and `PRIMARY_LLM_API_KEY` for generation, `SECONDARY_*` for book chat, and `REVIEWER_*` for the independent Gemini integrity reviewer. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in each provider dashboard.
 
-Before first seeding, set `parameters.free_tier: true` for that verified model in `models.yaml`. Existing model parameters intentionally survive reseeding; update them via authenticated `PUT /models/{id}`. Rerun `scripts.seed` to refresh environment-backed routing. A configured model may still be blocked if its free-tier status is unconfirmed.
+Existing model parameters intentionally survive reseeding; update them via authenticated `PUT /models/{id}`. Rerun `scripts.seed` to refresh environment-backed routing.
 
-On Vercel, add the provider variables, redeploy, then open **Settings & API → Sync environment**. Confirm the model's free-tier status only after checking the provider's current terms, then use **Test**. These owner-only controls replace the remote seeding command.
+On Vercel, add the provider variables, redeploy, then open **Settings & API → Sync environment** and use **Test** for each connection. Under **Language & integrity checks**, the Gemini reviewer can be enabled or disabled. When enabled, successful adaptations and each translated passage receive a second, independent audit call.
 
-`FREE_ONLY_MODE=true` is the default. This declaration is a guardrail, not proof of provider billing eligibility. Keep embeddings off. The app allows at most 20 model calls per UTC day by default and bounds output tokens. Complete-book translation processes one saved source passage per call and resumes across days, which is deliberate for free-provider limits. There are no scheduled keep-alives.
+The app applies a daily model-call limit and bounds output tokens. Complete-book translation processes one saved source passage at a time and resumes without repeating completed work. A reviewer-enabled result uses one additional model call. There are no scheduled keep-alives.
 
 ## API and exports
 
@@ -92,9 +92,9 @@ Unit tests use explicit storage/provider doubles where needed. Real PostgreSQL t
 
 - Vercel Hobby requires personal, non-commercial use; eligibility must be confirmed.
 - Free Supabase projects can pause when idle and lack automatic backups. Export important outputs and inspect service dashboards for actual usage.
-- There is no live LLM reviewer pass. Deterministic script, vocabulary, glossary, structure, and source-reference checks are implemented.
-- Translation audits prove that every saved source passage was processed and detect paragraph, number, output-length, non-Latin-script, and provider-truncation anomalies. No automated check can guarantee perfect semantic equivalence; flagged passages should be reviewed or retried.
+- Deterministic script, vocabulary, glossary, structure, and source-reference checks run before the optional live Gemini integrity review. The reviewer fails closed when it is enabled but unavailable or returns malformed results.
+- Translation audits prove that every saved source passage was processed and detect paragraph, number, output-length, non-Latin-script, provider-truncation, and reviewer-identified semantic anomalies. No automated check can guarantee perfect semantic equivalence; flagged passages should be reviewed or retried.
 - Dense search needs precomputed vectors and a confirmed free embedding provider. Generation never backfills vectors automatically.
 - Provider attempts are bounded to 75 seconds and generation to 230 seconds. A killed request can leave an interrupted run/reservation; its generation lease expires after five minutes. Check history before submitting a new key.
 - Null provider usage is unknown, not zero. Local estimates cannot guarantee free billing.
-- Real model quality remains unverified until an available model and provider credentials are configured.
+- Model quality and provider availability still require live production checks; automated tests use provider doubles.

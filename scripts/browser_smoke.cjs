@@ -36,7 +36,7 @@ const fs = require("node:fs");
       case "/compare": data = {retrieved_chunk_ids: ["test-chunk"], results: [result, result]}; break;
       case "/runs": data = [{run_id: runId, status: "completed", target_section_id: "foreword", started_at: "2026-09-12T10:00:00Z"}]; break;
       case `/runs/${runId}`: data = result; break;
-      case "/settings": data = {values: {english_ratio_threshold: 0.25, maximum_consecutive_english_words: 5}, glossary: {variant_to_canonical: {}, preferred_terms: {}, approved_technical_terms: [], settings: {}}, dense_retrieval_enabled: false}; break;
+      case "/settings": data = {values: {english_ratio_threshold: 0.25, maximum_consecutive_english_words: 5, reviewer_enabled: true}, glossary: {variant_to_canonical: {}, preferred_terms: {}, approved_technical_terms: [], settings: {}}, dense_retrieval_enabled: false}; break;
       case "/settings/glossary": savedGlossary = request.method() === "PUT"; data = request.postDataJSON(); break;
       case "/usage/summary": data = {requests_today: 3, adaptation_calls_today: 1, translation_calls_today: 1, chat_calls_today: 1, completed_runs: 1, total_tokens_today: 123, estimated_cost_today: 0, roman_urdu_pass_rate: 1, active_runs: 0}; break;
       case "/translations":
