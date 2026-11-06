@@ -2,14 +2,14 @@
 
 Return JSON only:
 
-{{
+{
   "passed": true,
   "score": 1.0,
   "omissions": [],
   "unsupported_additions": [],
   "meaning_changes": [],
   "notes": []
-}}
+}
 
 Evaluate:
 - every material source claim and qualification is represented
