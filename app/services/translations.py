@@ -15,7 +15,6 @@ from app.db.models import Chunk, LocalizationProfile, ModelConfig, Run, Translat
 from app.domain.schemas import TranslationCreate, TranslationJobResult, TranslationSegmentResult
 from app.services.llm_gateway import gateway, generation_parameters, safe_provider_message
 from app.services.prompt_builder import prompt
-from app.services.author_persona import author_persona_manifest, compose_author_system
 from app.services.reviewer import review_translation
 
 WORD = re.compile(r"\S+")
@@ -204,7 +203,7 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
     )
     try:
         result = await gateway.generate(model, [
-            {"role": "system", "content": compose_author_system(prompt("translate_system.txt"))},
+            {"role": "system", "content": prompt("translate_system.txt")},
             {"role": "user", "content": user},
         ])
         translated = result.text.strip()
@@ -213,7 +212,6 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
             translated = match.group(1).strip()
         finish_reason = (result.raw_response or {}).get("finish_reason")
         flags, details = audit_translation(segment.source_text, translated, finish_reason)
-        details["author_persona"] = author_persona_manifest()
         review = await review_translation(
             session,
             chunk_id=segment.chunk_id,

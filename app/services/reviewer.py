@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import AppSetting, ModelConfig
 from app.domain.schemas import ContextPack, GeneratedAdaptation, LLMResult, ValidationResult
 from app.services.llm_gateway import gateway, safe_provider_message
-from app.services.author_persona import compose_author_system
 from app.services.prompt_builder import prompt
 
 JSON_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.I | re.S)
@@ -69,10 +68,7 @@ async def _review(
     )
     try:
         result = await gateway.generate(reviewer, [
-            {"role": "system", "content": compose_author_system(
-                "You are the strict bilingual source-integrity review module. Audit the source and candidate "
-                "without rewriting either. Return JSON only in the required schema."
-            )},
+            {"role": "system", "content": "You are a strict bilingual source-integrity auditor. Return JSON only."},
             {"role": "user", "content": message},
         ])
     except Exception as exc:

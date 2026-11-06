@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     glossary_path: str = Field(default_factory=lambda: _local("data/config/roman_urdu_glossary.yaml"))
     roman_urdu_lexicon_path: str = Field(default_factory=lambda: _local("data/config/roman_urdu_lexicon.txt"))
     models_config_path: str = Field(default_factory=lambda: _local("models.yaml"))
-    prompt_version: str = "author-persona-v1.0"
+    prompt_version: str = "mvp-v1"
     debug: bool = False
     app_timezone: str = "UTC"
     enable_dense_retrieval: bool = False

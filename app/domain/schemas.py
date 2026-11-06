@@ -307,8 +307,6 @@ class ChatMessageResult(BaseModel):
     expected_chunk_count: int | None = None
     context_section_count: int | None = None
     context_complete: bool = False
-    author_persona_version: str | None = None
-    author_persona_sha256: str | None = None
     created_at: datetime
     usage: UsageMetrics = Field(default_factory=UsageMetrics)
 

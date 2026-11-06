@@ -315,8 +315,7 @@ function renderKnowledgeBase() {
   const corpus = data.corpus || {};
   const status = node("div", null, "knowledge-status-inner");
   const summary = node("div"); summary.append(node("span", corpus.complete ? "COMPLETE CORPUS" : "CORPUS NEEDS ATTENTION", `badge${corpus.complete ? "" : " warn"}`), node("h2", corpus.book_title || "Source corpus"), node("p", `${corpus.chunks ?? 0}/108 passages · ${corpus.sections ?? 0}/31 sections · ${corpus.chapters ?? 0}/27 chapters`, "muted"));
-  const persona = data.author_persona || {};
-  const integrity = node("div", null, "knowledge-integrity"); integrity.append(node("strong", corpus.chain_valid ? "Reading-order chain verified" : "Reading-order chain incomplete"), node("span", `Author harness v${persona.version || "?"} active · ${(persona.applied_modules || []).length} model paths`, "muted"), node("span", `${data.components.length} component guides available`, "muted"));
+  const integrity = node("div", null, "knowledge-integrity"); integrity.append(node("strong", corpus.chain_valid ? "Reading-order chain verified" : "Reading-order chain incomplete"), node("span", `${data.components.length} component guides available`, "muted"));
   status.append(summary, integrity); $("knowledge-status").replaceChildren(status);
   const term = $("knowledge-search").value.trim().toLowerCase();
   const components = data.components.filter(item => !term || JSON.stringify(item).toLowerCase().includes(term));
@@ -327,12 +326,6 @@ function renderKnowledgeBase() {
     for (const [heading, values] of [["How to use it", item.instructions], ["What it guarantees", item.guarantees]]) {
       const section = node("section"); section.append(node("h3", heading));
       const list = node("ol"); values.forEach(value => list.append(node("li", value))); section.append(list); card.append(section);
-    }
-    if (item.id === "author_persona" && persona.content) {
-      const details = document.createElement("details"); details.className = "persona-harness";
-      const summary = document.createElement("summary"); summary.textContent = `Read permanent harness v${persona.version}`;
-      const fingerprint = node("p", `SHA-256: ${persona.sha256}`, "field-hint persona-fingerprint");
-      const content = node("pre", persona.content, "persona-content"); details.append(summary, fingerprint, content); card.append(details);
     }
     const routes = node("div", null, "knowledge-routes"); routes.append(node("h3", "API")); item.api.forEach(route => routes.append(node("code", route))); card.append(routes);
     return card;

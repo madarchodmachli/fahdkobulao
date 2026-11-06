@@ -33,7 +33,6 @@ from app.domain.schemas import (
     ValidationResult,
 )
 from app.services.asset_loader import load_glossary
-from app.services.author_persona import author_persona_manifest
 from app.services.context_builder import build_context_pack
 from app.services.llm_gateway import gateway, safe_provider_message
 from app.services.localization import get_profile
@@ -253,7 +252,6 @@ def _apply_execution(run: Run, execution: GenerationExecution) -> None:
     run.candidate_output = execution.final_candidate
     run.metadata_json = {
         **(run.metadata_json or {}),
-        "author_persona": author_persona_manifest(),
         "initial_candidate": execution.initial_candidate,
         "final_candidate": execution.final_candidate,
         "attempts": [dict(item) for item in execution.attempts],

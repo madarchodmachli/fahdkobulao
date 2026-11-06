@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChatMessage, ChatThread, Chunk, LocalizationProfile
 from app.domain.schemas import ChatMessageCreate, ChatMessageResult, ChatThreadCreate, ChatThreadResult, UsageMetrics
-from app.services.author_persona import author_persona_manifest, compose_author_system
 from app.services.llm_gateway import gateway, safe_provider_message
 from app.services.prompt_builder import prompt
 from app.services.translations import _ready_model, enforce_generation_quota
@@ -36,8 +35,6 @@ def _message(
             and expected_chunk_count is not None
             and len(set(source_ids)) == expected_chunk_count
         ),
-        author_persona_version=(author_persona_manifest()["version"] if row.role == "assistant" else None),
-        author_persona_sha256=(author_persona_manifest()["sha256"] if row.role == "assistant" else None),
         created_at=row.created_at,
         usage=UsageMetrics(input_tokens=row.input_tokens, output_tokens=row.output_tokens,
                            total_tokens=row.total_tokens, estimated_cost_usd=row.estimated_cost_usd),
@@ -145,12 +142,11 @@ async def send_message(session: AsyncSession, thread_id: UUID, request: ChatMess
         ChatMessage.thread_id == thread.id, ChatMessage.id != assistant.id,
     ).order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(10))).scalars().all())
     history.reverse()
-    module_system = prompt("chat_system.txt").format(
+    system = prompt("chat_system.txt").format(
         scope_description=(f"chapter/section: {sources[0].display_title or sources[0].section_title}" if thread.scope == "section" and sources else "the complete book"),
         profile_name=profile.name, profile_rules_json=json.dumps(profile.rules, ensure_ascii=False, sort_keys=True),
         book_structure=structure, source_passages=rendered, coverage_statement=coverage_statement,
     )
-    system = compose_author_system(module_system)
     messages = [{"role": "system", "content": system}]
     messages.extend({"role": row.role, "content": row.content} for row in history if row.content)
     try:

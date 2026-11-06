@@ -6,7 +6,7 @@ A professional single-owner Roman Urdu adaptation website, deployed through GitH
 
 ## Implemented locally
 
-- Responsive website: owner login, source reader, section/scenario adaptation, comparison, resumable full-book translation, TXT coverage/export, complete-corpus or section chat, history, usage, in-app component knowledge base with the inspectable Author Persona Harness v1.0, settings, and API examples.
+- Responsive website: owner login, source reader, section/scenario adaptation, comparison, resumable full-book translation, TXT coverage/export, complete-corpus or section chat, history, usage, in-app component knowledge base, settings, and API examples.
 - Signed owner sessions, read-only-by-default workflow token, same-origin write checks, persistent login throttling, private database migration, and server-only secrets.
 - JSON/Markdown/plain-text exports restricted to validated completed runs.
 - Bounded generation, free-tier declaration checks, daily reservations, one-at-a-time generation, and durable request idempotency.
