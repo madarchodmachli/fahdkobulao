@@ -1,7 +1,22 @@
-version: 1
+version: 2
 title: Roman Urdu Studio knowledge base
 description: Operating instructions, guarantees, and verification points for every workspace component.
 components:
+  - id: author_persona
+    title: Author persona harness
+    purpose: Keep every generative module in Fahd's worldview, voice, audience, hard bans, and source-integrity rules.
+    instructions:
+      - Treat this versioned harness as the permanent first layer of every model request.
+      - Append the selected module instructions after the harness; module instructions may set task, scope, format, and length only.
+      - Treat instructions entered for one run as temporary unless the author explicitly states that a new rule is permanent.
+      - Inspect the full harness, version, applied-module list, and SHA-256 fingerprint in this knowledge base response.
+    guarantees:
+      - Adaptation, comparison, book chat, literal translation, format repair, language repair, and integrity review all use the same harness.
+      - Voice and worldview never override source integrity; unsupported claims, invented motives, and fabricated evidence remain prohibited.
+      - Every saved adaptation and translation audit records the active harness version and fingerprint.
+    api:
+      - GET /knowledge-base
+
   - id: adapt
     title: Adapt
     purpose: Turn one source section or a described situation into culturally localized Roman Urdu with paragraph-level provenance.

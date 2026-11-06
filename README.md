@@ -12,6 +12,7 @@ The application is deployed at `https://fahdkobulao.vercel.app`; its immutable 1
 - PostgreSQL/pgvector stores the immutable 108 chunks, 31 sections, 27 chapters, profiles, glossary edits, adaptation runs, one-to-one translation segments, audit data, chat threads, and usage.
 - LiteLLM provides bounded generation and comparison. Provider keys remain server-side.
 - The in-app Knowledge base documents every component, its operating steps, guarantees, and API routes.
+- Author Persona Harness v1.0 is the permanent first system layer for adaptation, comparison, full-book chat, literal translation, repairs, and integrity review. Its full text, SHA-256 fingerprint, and applied-module list are visible in the Knowledge base; saved generation audits record the active fingerprint.
 - One owner password and signed HttpOnly session protect the website; a separate workflow token is read-only by default.
 - Vercel configuration excludes raw source, local secrets, and the legacy Streamlit UI. Cloud cold starts do not migrate or ingest data.
 
