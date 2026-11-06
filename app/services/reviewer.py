@@ -84,10 +84,9 @@ async def review_adaptation(
     context: ContextPack,
     generated: GeneratedAdaptation,
 ) -> ReviewOutcome:
-    required = [item for item in context.source_passages if item.is_target] or context.source_passages
     source = "\n\n".join(
         f"[CHUNK {item.chunk_id}]\n{item.text}"
-        for item in required
+        for item in context.source_passages
     )
     return await _review(
         session,
