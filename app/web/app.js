@@ -9,6 +9,36 @@ function node(tag, text, className) {
   if (className) el.className = className;
   return el;
 }
+function initialPage() {
+  const page = location.hash.replace(/^#/, "");
+  return labels[page] ? page : "adapt";
+}
+function chatEmpty(message = "Ask for an explanation, compare ideas across chapters, or localize an example.") {
+  const view = node("div", null, "quiet-empty chat-empty");
+  view.append(node("span", "“", "quiet-symbol"), node("h2", "Start with a question."), node("p", message));
+  const suggestions = node("div", null, "prompt-suggestions"); suggestions.setAttribute("aria-label", "Suggested questions");
+  for (const [label, prompt] of [
+    ["Explain the main argument", "Explain the book's main argument in plain language."],
+    ["Break down chapter 4", "What does chapter 4 mean, and why does it matter?"],
+    ["Localize an example", "Localize one important example for a Pakistani reader."],
+  ]) {
+    const button = node("button", label); button.type = "button"; button.dataset.chatPrompt = prompt; suggestions.append(button);
+  }
+  view.append(suggestions); return view;
+}
+function richText(text) {
+  const view = node("div", null, "message-prose");
+  for (const block of String(text || "").trim().split(/\n\s*\n/).filter(Boolean)) {
+    const lines = block.split("\n").map(line => line.trim()).filter(Boolean);
+    if (lines.length && lines.every(line => /^[-*]\s+/.test(line))) {
+      const list = document.createElement("ul"); lines.forEach(line => list.append(node("li", line.replace(/^[-*]\s+/, "")))); view.append(list); continue;
+    }
+    const heading = lines.length === 1 && lines[0].match(/^#{1,3}\s+(.+)/);
+    if (heading) { view.append(node("h3", heading[1])); continue; }
+    const copy = lines.join(" ").replace(/^\*([^*]+)\*$/, "$1"); view.append(node("p", copy));
+  }
+  return view;
+}
 function notice(message) { $("global-notice").textContent = message; $("global-notice").hidden = !message; }
 function toast(message) { $("toast").textContent = message; $("toast").hidden = false; setTimeout(() => { $("toast").hidden = true; }, 4000); }
 async function api(path, options = {}) {
@@ -84,8 +114,13 @@ async function loadWorkspace() {
     label.append(input, node("span", m.display_name)); return label;
   }));
   const count = sections.reduce((sum, s) => sum + s.chunk_count, 0);
+  const reviewer = models.find(model => model.role === "reviewer");
   $("sidebar-corpus").textContent = `${sections.length} sections · ${count} passages`;
   $("collection-summary").textContent = `${sections.length} sections, ${count} original source passages. Preserved in reading order.`;
+  $("heading-passage-count").textContent = count;
+  $("heading-model-count").textContent = available.length;
+  $("reviewer-status").textContent = reviewer?.available && reviewer?.enabled ? "Reviewer ready" : "Deterministic checks";
+  $("reviewer-status").classList.toggle("ready", reviewer?.available && reviewer?.enabled);
   $("connection-status").textContent = "Library connected";
   renderSections(); readyButtons(); modes(); renderModels();
   $("translation-create").disabled = !available.length || !profiles.some(p => p.enabled);
@@ -98,7 +133,10 @@ async function authenticate() {
     $("login-form").hidden = !status.configured;
     $("auth-setup").hidden = status.configured; $("auth-retry").hidden = status.configured;
     $("auth-title").textContent = status.configured ? "Welcome back." : "Your studio needs setup.";
-    if (status.authenticated) await loadWorkspace().catch(err => { notice(err.message); $("connection-status").textContent = "Library unavailable"; });
+    if (status.authenticated) {
+      await loadWorkspace().catch(err => { notice(err.message); $("connection-status").textContent = "Library unavailable"; });
+      showPage(initialPage(), false);
+    }
   } catch (err) {
     $("auth-screen").hidden = false; $("auth-retry").hidden = false;
     $("login-error").hidden = false; $("login-error").textContent = err.message;
@@ -112,12 +150,13 @@ $("login-form").onsubmit = async event => {
 };
 $("auth-retry").onclick = authenticate;
 $("logout").onclick = action(async () => { await api("/auth/logout", {method: "POST"}); location.reload(); });
-function showPage(page) {
+function showPage(page, addHistory = true) {
   if (!labels[page]) return;
   state.page = page;
   document.querySelectorAll(".page").forEach(el => { el.hidden = el.id !== `page-${page}`; });
   document.querySelectorAll("[data-page]").forEach(el => { el.classList.toggle("active", el.dataset.page === page); el.removeAttribute("aria-current"); if (el.dataset.page === page) el.setAttribute("aria-current", "page"); });
   $("breadcrumb-page").textContent = labels[page]; closeMenu();
+  if (addHistory && location.hash !== `#${page}`) history.pushState({page}, "", `#${page}`);
   if (page === "usage") loadUsage().catch(err => notice(err.message));
   if (page === "settings") loadSettings().catch(err => notice(err.message));
   if (page === "translate") loadTranslations().catch(err => notice(err.message));
@@ -125,6 +164,8 @@ function showPage(page) {
   if (page === "knowledge") loadKnowledgeBase().catch(err => notice(err.message));
 }
 document.querySelectorAll("[data-page]").forEach(el => { el.onclick = () => showPage(el.dataset.page); });
+window.addEventListener("popstate", () => showPage(initialPage(), false));
+window.addEventListener("hashchange", () => showPage(initialPage(), false));
 function closeMenu() { $("sidebar").classList.remove("open"); $("mobile-scrim").hidden = true; $("mobile-menu").setAttribute("aria-expanded", "false"); }
 $("mobile-menu").onclick = () => { $("sidebar").classList.add("open"); $("mobile-scrim").hidden = false; $("mobile-menu").setAttribute("aria-expanded", "true"); };
 $("mobile-scrim").onclick = closeMenu;
@@ -159,6 +200,16 @@ function resultView(run) {
   const draft = readableCandidate(run), findings = reviewerFindings(run);
   const top = node("div", null, "run-topline"); top.append(node("span", run.model_name || "Adaptation", "tiny-label"), node("span", run.status.replaceAll("_", " "), "badge" + (run.exportable ? "" : " warn")));
   view.append(top, node("h2", run.title || draft?.title || (run.exportable ? "Your adaptation" : "This run needs attention")));
+  if (run.exportable) {
+    const integrity = node("div", null, "integrity-strip");
+    const validation = run.validation || {};
+    for (const [label, passed] of [
+      [`${run.provenance?.length || 0} source-linked paragraphs`, !!run.provenance?.length],
+      ["Roman Urdu script passed", validation.script_check?.passed === true],
+      [validation.reviewer_check ? "Integrity review passed" : "Structural checks passed", validation.reviewer_check ? validation.reviewer_check.passed === true : validation.passed === true],
+    ]) integrity.append(node("span", `${passed ? "✓" : "·"} ${label}`, passed ? "passed" : "neutral"));
+    view.append(integrity);
+  }
   if (run.status === "validation_failed") {
     view.append(node("p", "A readable draft was produced, but it changed, omitted, or added source material. It is shown below for review and is not approved for export.", "notice"));
     if (findings.length) {
@@ -193,7 +244,8 @@ for (const prefix of ["adapt", "compare"]) $(prefix + "-form").onsubmit = async 
   if (prefix === "adapt") body.model_config_id = $("adapt-model").value;
   else body.model_config_ids = [...document.querySelectorAll('#compare-models input:checked')].map(el => el.value);
   state.busy = true; readyButtons(); notice("");
-  const output = $(prefix + "-output"); output.replaceChildren(node("p", "Adapting and checking the language… This can take a few minutes. Keep this page open.", "loading-state"));
+  const output = $(prefix + "-output"), loading = node("div", null, "loading-state");
+  loading.append(node("span", null, "spinner"), node("h2", "Reading the source carefully…"), node("p", "Shaping the language, preserving the meaning, and running integrity checks.")); output.replaceChildren(loading);
   try {
     const data = await api(prefix === "adapt" ? "/generate" : "/compare", {method: "POST", headers: {"Idempotency-Key": crypto.randomUUID()}, body: JSON.stringify(body)});
     if (prefix === "adapt") output.replaceChildren(resultView(data));
@@ -290,7 +342,7 @@ $("translation-refresh").onclick = action(loadTranslations);
 
 function renderChatMessage(message) {
   const bubble = node("article", null, `chat-message ${message.role}`);
-  bubble.append(node("span", message.role === "user" ? "You" : "Book guide", "tiny-label"), node("p", message.content));
+  bubble.append(node("span", message.role === "user" ? "You" : "Book guide", "tiny-label"), richText(message.content));
   if (message.role === "assistant" && message.expected_chunk_count != null) {
     const coverage = node("p", `${message.context_complete ? "Complete context" : "Partial context"}: ${message.context_chunk_count}/${message.expected_chunk_count} passages${message.context_section_count ? ` across ${message.context_section_count} section${message.context_section_count === 1 ? "" : "s"}` : ""}`, `chat-coverage ${message.context_complete ? "complete" : "partial"}`);
     bubble.append(coverage);
@@ -308,20 +360,29 @@ async function openThread(id) {
   $("chat-model").value = thread.model_config_id; $("chat-profile").value = thread.profile_id;
   $("chat-messages").replaceChildren(...(thread.messages.length ? thread.messages.map(renderChatMessage) : [node("p", "Ask your first question.", "quiet-empty")]));
   $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
+  document.querySelectorAll(".chat-thread").forEach(button => button.classList.toggle("active", button.dataset.threadId === id));
 }
 async function loadThreads() {
   const threads = await api("/chat/threads");
-  $("chat-thread-list").replaceChildren(...threads.map(thread => { const button = node("button", null, "chat-thread"); button.type = "button"; button.append(node("strong", thread.title), node("span", thread.scope === "whole_book" ? "Whole book" : "One section", "muted")); button.onclick = action(() => openThread(thread.thread_id)); return button; }));
+  $("chat-thread-list").replaceChildren(...threads.map(thread => { const button = node("button", null, "chat-thread"); button.type = "button"; button.dataset.threadId = thread.thread_id; button.classList.toggle("active", state.activeThread?.thread_id === thread.thread_id); button.append(node("strong", thread.title), node("span", thread.scope === "whole_book" ? "Whole book" : "One section", "muted")); button.onclick = action(() => openThread(thread.thread_id)); return button; }));
 }
 $("chat-scope").onchange = () => { $("chat-section-field").hidden = $("chat-scope").value !== "section"; state.activeThread = null; };
-$("chat-new").onclick = () => { state.activeThread = null; $("chat-messages").replaceChildren(node("p", "New conversation ready. Send a question to begin.", "quiet-empty")); $("chat-input").focus(); };
+$("chat-new").onclick = () => { state.activeThread = null; $("chat-messages").replaceChildren(chatEmpty("A fresh conversation is ready. Choose a prompt or write your own question.")); document.querySelectorAll(".chat-thread").forEach(button => button.classList.remove("active")); $("chat-input").focus(); };
+$("chat-messages").onclick = event => {
+  const button = event.target.closest("[data-chat-prompt]"); if (!button) return;
+  $("chat-input").value = button.dataset.chatPrompt; $("chat-input").focus();
+};
+$("chat-input").onkeydown = event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); $("chat-form").requestSubmit(); }
+};
 $("chat-form").onsubmit = action(async event => {
-  event.preventDefault(); const content = $("chat-input").value.trim(); if (!content) return;
+  event.preventDefault(); if ($("chat-send").disabled) return; const content = $("chat-input").value.trim(); if (!content) return;
   $("chat-send").disabled = true; notice("");
   if (!state.activeThread) {
     const section = state.sections.find(item => item.section_id === $("chat-section").value);
     state.activeThread = await api("/chat/threads", {method: "POST", body: JSON.stringify({title: content.slice(0, 72), scope: $("chat-scope").value, section_id: $("chat-scope").value === "section" ? $("chat-section").value : null, model_config_id: $("chat-model").value, profile_id: $("chat-profile").value})});
   }
+  $("chat-messages").querySelector(".chat-empty, .quiet-empty")?.remove();
   $("chat-messages").append(renderChatMessage({role: "user", content, source_chunk_ids: []})); $("chat-input").value = "";
   const waitingText = state.activeThread.scope === "whole_book" ? "Loading and reading all 108 passages…" : "Reading every passage in this section…";
   const waiting = renderChatMessage({role: "assistant", content: waitingText, source_chunk_ids: []}); waiting.classList.add("pending"); $("chat-messages").append(waiting);
