@@ -9,7 +9,13 @@ from app.api.dependencies import get_session
 from app.core.config import get_settings
 from app.db.models import AppSetting
 from app.services.asset_loader import load_glossary
-from app.domain.schemas import RomanUrduGlossary
+from app.domain.schemas import AuthorHarnessSettings, RomanUrduGlossary
+from app.services.author_harness import (
+    LOCKED_RULES,
+    default_author_harness,
+    load_author_harness,
+    save_author_harness,
+)
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -20,6 +26,19 @@ class SettingsUpdate(BaseModel):
 
 class GlossaryUpdate(BaseModel):
     glossary: RomanUrduGlossary
+
+
+class HarnessUpdate(BaseModel):
+    harness: AuthorHarnessSettings
+
+
+def harness_response(harness: AuthorHarnessSettings, updated_at=None) -> dict:
+    return {
+        "harness": harness.model_dump(mode="json"),
+        "defaults": default_author_harness().model_dump(mode="json"),
+        "locked_rules": LOCKED_RULES,
+        "updated_at": updated_at,
+    }
 
 
 @router.get("")
@@ -67,3 +86,16 @@ async def update_glossary(update: GlossaryUpdate, session: AsyncSession = Depend
         row.value = update.glossary.model_dump()
     await session.commit()
     return {"glossary": update.glossary.model_dump()}
+
+
+@router.get("/harness")
+async def author_harness(session: AsyncSession = Depends(get_session)) -> dict:
+    row = await session.get(AppSetting, "author_harness")
+    return harness_response(await load_author_harness(session), row.updated_at if row else None)
+
+
+@router.put("/harness")
+async def update_author_harness(update: HarnessUpdate, session: AsyncSession = Depends(get_session)) -> dict:
+    await save_author_harness(session, update.harness)
+    row = await session.get(AppSetting, "author_harness")
+    return harness_response(update.harness, row.updated_at if row else None)

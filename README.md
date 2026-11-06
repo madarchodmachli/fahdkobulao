@@ -1,6 +1,6 @@
 # Roman Urdu Studio
 
-A private, single-owner website for reading and adapting the supplied Talking to Men corpus, translating the complete book into Roman Urdu with a passage-level coverage audit, and discussing the book through a source-grounded chat API.
+A private, single-owner website for reading and adapting the supplied Talking to Men corpus, translating the complete book into Roman Urdu with a passage-level coverage audit, and discussing the book through a source-grounded chat API. An owner-editable Author Harness controls personal context, audience, voice, and module-specific instructions from the website.
 
 ## Status
 
@@ -9,7 +9,7 @@ The application is deployed at `https://fahdkobulao.vercel.app` and its immutabl
 ## Architecture
 
 - FastAPI serves a responsive HTML/CSS/JavaScript website at `/` and the protected API.
-- PostgreSQL/pgvector stores the immutable 108 chunks, 31 sections, 27 chapters, profiles, glossary edits, adaptation runs, one-to-one translation segments, audit data, chat threads, and usage.
+- PostgreSQL/pgvector stores the immutable 108 chunks, 31 sections, 27 chapters, profiles, the Author Harness, glossary edits, adaptation runs, one-to-one translation segments, audit data, chat threads, and usage.
 - LiteLLM provides bounded generation, chat, comparison, and a separate Gemini integrity-review pass. Provider keys remain server-side.
 - One owner password and signed HttpOnly session protect the website; a separate workflow token is read-only by default.
 - Vercel configuration excludes raw source, local secrets, and the legacy Streamlit UI. Cloud cold starts do not migrate or ingest data.
@@ -31,11 +31,20 @@ Edit the ignored `.env`: set actual database URLs and the three generated owner-
 .venv/bin/alembic upgrade head
 .venv/bin/python -m scripts.seed
 .venv/bin/python -m scripts.ingest
-.venv/bin/python -m scripts.ingest
 .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [the website](http://localhost:8000), sign in, and use Adapt, Library, Translate book, Book chat, Compare models, Usage, or Settings & API. Documentation is at [the authenticated API reference](http://localhost:8000/docs).
+Open [the website](http://localhost:8000), sign in, and use Adapt, Library, Translate book, Book chat, Author harness, Compare models, Usage, or Settings & API. Documentation is at [the authenticated API reference](http://localhost:8000/docs).
+
+## Author Harness and source scope
+
+Open **Author harness** to edit shared personal context, audience context, and brand voice, plus separate purposes and instructions for literal translation, adaptation, and book chat. These settings are saved in the existing protected `app_settings` store; provider keys and fixed integrity rules are not exposed to the browser.
+
+- **Translate book** processes all 108 passages individually in canonical order. Every future passage call uses the saved literal-translation harness, and the downloadable coverage report records structural or reviewer-detected loss signals.
+- **Adapt** uses every passage in the selected section and no passages from adjacent chapters. Its harness requires direct translation as the foundation before restrained diaspora localization.
+- **Book chat** loads all 108 passages for whole-book conversations or every passage in the selected section for section conversations. Each answer exposes a complete/partial context indicator and its supplied source passage IDs. The book-chat harness can guide explanations, idea development, hooks, outlines, and scripts while keeping source claims distinct from new synthesis.
+
+The non-negotiable source-integrity rules remain fixed in code and are shown read-only beside the editable instructions. Harness changes affect future model calls; saved outputs are not silently rewritten.
 
 Docker remains an optional local path: configure `.env`, then `docker compose up --build`. The new website is port 8000. The legacy Streamlit client does not participate in the browser session; do not expose it publicly or disable API authentication to deploy it.
 

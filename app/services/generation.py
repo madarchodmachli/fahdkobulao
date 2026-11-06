@@ -33,6 +33,7 @@ from app.domain.schemas import (
     ValidationResult,
 )
 from app.services.asset_loader import load_glossary
+from app.services.author_harness import harness_manifest, load_author_harness
 from app.services.context_builder import build_context_pack
 from app.services.llm_gateway import gateway, safe_provider_message
 from app.services.localization import get_profile
@@ -104,7 +105,7 @@ def invalid_structure_validation() -> ValidationBundle:
 
 async def generate_validated_candidate(
     model, request: AdaptationRequest, context: ContextPack, llm_gateway=gateway, status_callback=None,
-    *, execution: GenerationExecution | None = None, progress_callback=None,
+    *, execution: GenerationExecution | None = None, progress_callback=None, harness=None,
 ) -> GenerationExecution:
     execution = execution if execution is not None else GenerationExecution()
 
@@ -133,7 +134,7 @@ async def generate_validated_candidate(
             await progress_callback(execution)
         return response.text
 
-    candidate = await attempt("generation", build_adaptation_messages(request, context))
+    candidate = await attempt("generation", build_adaptation_messages(request, context, harness))
     try:
         generated = parse_generated_adaptation(candidate)
     except StructuredOutputError:
@@ -154,7 +155,7 @@ async def generate_validated_candidate(
         if status_callback:
             await status_callback("repairing")
         original = generated
-        candidate = await attempt("language_repair", build_language_repair_messages(generated, validation, context))
+        candidate = await attempt("language_repair", build_language_repair_messages(generated, validation, context, harness))
         try:
             generated = parse_generated_adaptation(candidate)
         except StructuredOutputError:
@@ -287,7 +288,9 @@ async def run_adaptation(
         async with asyncio.timeout(max(0, deadline - perf_counter())):
             model = await get_model(session, request.model_config_id)
             context = fixed_context or await assemble_context(session, request)
+            harness = await load_author_harness(session)
             run.context_hash = context.context_hash
+            run.metadata_json = {"author_harness": harness_manifest(harness, "adaptation")}
             await _persist_retrieved(session, run.id, context)
             run.status = "generating"
             await session.commit()
@@ -302,7 +305,7 @@ async def run_adaptation(
 
             await generate_validated_candidate(
                 model, request, context, status_callback=update_status,
-                execution=execution, progress_callback=persist_progress,
+                execution=execution, progress_callback=persist_progress, harness=harness,
             )
             generated = execution.generated
             validation = execution.validation or invalid_structure_validation()

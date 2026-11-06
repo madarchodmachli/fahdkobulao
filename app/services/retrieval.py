@@ -52,20 +52,7 @@ async def retrieve_section(session: AsyncSession, section_id: str) -> list[Sourc
     token_count = sum(_token_estimate(row) for row in target)
     if len(target) > maximum_chunks or token_count > maximum_tokens:
         raise RetrievalError("The whole section exceeds the configured context limit; increase the limit before adapting it")
-    rows: list[tuple[Chunk, str, bool]] = [(row, "target_section", True) for row in target]
-    if len(target) < maximum_chunks:
-        previous = (await session.execute(
-            select(Chunk).where(Chunk.section_order < target[0].section_order).order_by(desc(Chunk.section_order), desc(Chunk.chunk_index)).limit(1)
-        )).scalar_one_or_none()
-        following = (await session.execute(
-            select(Chunk).where(Chunk.section_order > target[-1].section_order).order_by(Chunk.section_order, Chunk.chunk_index).limit(1)
-        )).scalar_one_or_none()
-        if previous and token_count + _token_estimate(previous) <= maximum_tokens:
-            rows.insert(0, (previous, "continuity_previous", False))
-            token_count += _token_estimate(previous)
-        if following and len(rows) < maximum_chunks and token_count + _token_estimate(following) <= maximum_tokens:
-            rows.append((following, "continuity_next", False))
-    return [_passage(row, reason=reason, score=1.0 if is_target else None, target=is_target) for row, reason, is_target in rows]
+    return [_passage(row, reason="target_section", score=1.0, target=True) for row in target]
 
 
 async def _lexical_candidates(session: AsyncSession, query_text: str) -> list[tuple[Chunk, float]]:

@@ -41,6 +41,7 @@
         <button class="nav-item" data-page="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5v16H4z M10 4h5v16h-5z M17 4l4-1 4 16-4 1z" transform="translate(-1 0)"/></svg>Library</button>
         <button class="nav-item" data-page="translate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7 M7 3v2 M5 8c1 3 3 5 6 7 M11 8c-1 3-3 5-6 7 M14 19l3-9 3 9 M15 16h4"/></svg>Translate book</button>
         <button class="nav-item" data-page="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H9l-5 4V5Z M8 9h8 M8 13h5"/></svg>Book chat</button>
+        <button class="nav-item" data-page="harness"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5"/></svg>Author harness</button>
         <button class="nav-item" data-page="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7v15H3z M14 5h7v15h-7z M7 2v3 M17 2v3"/></svg>Compare models</button>
         <button class="nav-item" data-page="usage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10 M12 20V4 M20 20v-7 M2 21h20"/></svg>Usage</button>
       </nav>
@@ -64,6 +65,7 @@
               <div class="field"><label for="adapt-profile">Voice & cultural context</label><select id="adapt-profile" disabled><option value="">Loading profiles…</option></select><p id="profile-description" class="field-hint">Choose how the adaptation should feel.</p></div>
               <div class="field"><label for="adapt-model">Generation model</label><select id="adapt-model" disabled><option value="">Checking available models…</option></select></div>
               <div class="field"><label for="adapt-instruction">A little direction <span class="optional">OPTIONAL</span></label><textarea id="adapt-instruction" rows="3" maxlength="4000" placeholder="e.g. Keep the tone warm and the sentences short."></textarea></div>
+              <button class="text-button harness-link" type="button" data-page="harness">Edit the adaptation harness <span aria-hidden="true">→</span></button>
               <div id="model-notice" class="inline-notice" hidden></div>
               <button id="generate-button" type="submit" class="button primary full" disabled><span>Generate adaptation</span><span aria-hidden="true">↗</span></button>
               <p class="generation-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z M8 12l3 3 5-6"/></svg>Source grounded. Language checked.</p>
@@ -87,17 +89,54 @@
         <section id="page-translate" class="page" aria-labelledby="translate-title" hidden>
           <div class="page-heading"><div><span class="eyebrow">EVERY PASSAGE ACCOUNTED FOR</span><h1 id="translate-title">Translate the complete book.</h1><p>A resumable, one-to-one Roman Urdu translation with a downloadable coverage report.</p></div><button id="translation-refresh" class="button secondary">Refresh</button></div>
           <div class="translation-layout">
-            <form id="translation-form" class="panel settings-panel"><h2>Start a translation</h2><p class="muted">The book is processed passage by passage so Vercel can save progress after every model call.</p><div class="field"><label for="translation-model">Generation model</label><select id="translation-model" disabled></select></div><div class="field"><label for="translation-profile">Voice & cultural context</label><select id="translation-profile" disabled></select></div><button id="translation-create" class="button primary full" type="submit" disabled>Create translation job</button><p class="field-hint">With the default daily cap of 20 calls, 108 passages resume across several days instead of exceeding free-provider limits.</p></form>
+            <form id="translation-form" class="panel settings-panel"><h2>Start a translation</h2><p class="muted">The book is processed passage by passage using your saved literal-translation harness.</p><div class="field"><label for="translation-model">Generation model</label><select id="translation-model" disabled></select></div><div class="field"><label for="translation-profile">Voice & cultural context</label><select id="translation-profile" disabled></select></div><button class="text-button harness-link" type="button" data-page="harness">Edit the literal-translation harness <span aria-hidden="true">→</span></button><button id="translation-create" class="button primary full" type="submit" disabled>Create translation job</button><p class="field-hint">All 108 passages are queued in reading order. Harness changes apply to future passage calls.</p></form>
             <section class="panel settings-panel"><div class="panel-heading"><h2>Translation progress</h2><span class="tiny-label">AUDITABLE</span></div><div id="translation-jobs"><p class="muted">No translation loaded yet.</p></div></section>
           </div>
         </section>
 
         <section id="page-chat" class="page" aria-labelledby="chat-title" hidden>
-          <div class="page-heading"><div><span class="eyebrow">ASK THE BOOK</span><h1 id="chat-title">Discuss, understand, localize.</h1><p>Chat across the complete book or focus on one chapter, with source passage references.</p></div><button id="chat-new" class="button secondary">New conversation</button></div>
+          <div class="page-heading"><div><span class="eyebrow">ASK THE BOOK</span><h1 id="chat-title">Discuss, understand, create.</h1><p>Whole-book mode loads all 108 passages; section mode loads every passage in your selected section.</p></div><button id="chat-new" class="button secondary">New conversation</button></div>
           <div class="chat-layout">
-            <aside class="panel chat-sidebar"><h2>Conversation scope</h2><div class="field"><label for="chat-scope">Discuss</label><select id="chat-scope"><option value="whole_book">The whole book</option><option value="section">One chapter or section</option></select></div><div id="chat-section-field" class="field" hidden><label for="chat-section">Section</label><select id="chat-section" disabled></select></div><div class="field"><label for="chat-model">Generation model</label><select id="chat-model" disabled></select></div><div class="field"><label for="chat-profile">Voice & cultural context</label><select id="chat-profile" disabled></select></div><div id="chat-thread-list" class="chat-thread-list"></div></aside>
+            <aside class="panel chat-sidebar"><h2>Conversation scope</h2><div class="field"><label for="chat-scope">Discuss</label><select id="chat-scope"><option value="whole_book">The whole book · 108 passages</option><option value="section">One complete chapter or section</option></select><p class="field-hint">Context coverage appears under every answer.</p></div><div id="chat-section-field" class="field" hidden><label for="chat-section">Section</label><select id="chat-section" disabled></select></div><div class="field"><label for="chat-model">Generation model</label><select id="chat-model" disabled></select></div><div class="field"><label for="chat-profile">Voice & cultural context</label><select id="chat-profile" disabled></select></div><button class="text-button harness-link" type="button" data-page="harness">Edit the book-chat harness <span aria-hidden="true">→</span></button><div id="chat-thread-list" class="chat-thread-list"></div></aside>
             <section class="panel chat-panel"><div id="chat-messages" class="chat-messages" aria-live="polite"><div class="quiet-empty"><h2>Start with a question.</h2><p>Try “Explain the main argument,” “What does chapter 4 mean?”, or “How can I localize this example for a Pakistani reader?”</p></div></div><form id="chat-form" class="chat-composer"><label class="sr-only" for="chat-input">Message</label><textarea id="chat-input" rows="2" maxlength="6000" placeholder="Ask about the book…" required></textarea><button id="chat-send" class="button primary" type="submit" disabled>Send <span aria-hidden="true">↗</span></button></form></section>
           </div>
+        </section>
+
+        <section id="page-harness" class="page" aria-labelledby="harness-title" hidden>
+          <div class="page-heading"><div><span class="eyebrow">YOUR AUTHORIAL COMPASS</span><h1 id="harness-title">Teach the studio how you work.</h1><p>Set your context once, then guide translation, adaptation, and book chat independently from the website.</p></div><button id="harness-reset" class="button secondary" type="button">Load recommended defaults</button></div>
+          <form id="harness-form" class="harness-form">
+            <section class="panel harness-global">
+              <div class="panel-heading"><div><span class="tiny-label">SHARED CONTEXT</span><h2>About you, your audience, and your voice</h2></div><span id="harness-status" class="field-hint">Loading author harness…</span></div>
+              <p class="muted">This context is applied to all three AI workspaces. Keep it practical: who you are, whom you serve, and how your work should sound.</p>
+              <div class="harness-global-grid">
+                <div class="field"><label for="harness-personal">About you and your work</label><textarea id="harness-personal" rows="7" maxlength="6000" required placeholder="What do you create, and what perspective should the studio understand?"></textarea></div>
+                <div class="field"><label for="harness-audience">Audience and cultural context</label><textarea id="harness-audience" rows="7" maxlength="6000" required placeholder="Who is this for? Include diaspora, region, age, or cultural assumptions that matter."></textarea></div>
+              </div>
+              <div class="field"><label for="harness-voice">Brand voice</label><textarea id="harness-voice" rows="4" maxlength="6000" required placeholder="Describe the tone, rhythm, point of view, and habits to avoid."></textarea></div>
+            </section>
+
+            <div class="harness-modules">
+              <section class="panel harness-module">
+                <span class="harness-module-number">01</span><span class="eyebrow">LITERAL TRANSLATION</span><h2>Translate every passage</h2><p class="muted">Direct, modern Roman Urdu with source structure and meaning intact.</p>
+                <div class="field"><label for="harness-literal_translation-purpose">Purpose</label><textarea id="harness-literal_translation-purpose" rows="3" maxlength="1200" required></textarea></div>
+                <div class="field"><label for="harness-literal_translation-instructions">Your instructions</label><textarea id="harness-literal_translation-instructions" rows="8" maxlength="6000" required></textarea></div>
+                <details class="harness-rules"><summary>Fixed integrity rules</summary><ol id="harness-literal_translation-rules"></ol></details>
+              </section>
+              <section class="panel harness-module">
+                <span class="harness-module-number">02</span><span class="eyebrow">SELECTED ADAPTATION</span><h2>Localize one section</h2><p class="muted">Translate first, then adapt the selected source for the chosen diaspora.</p>
+                <div class="field"><label for="harness-adaptation-purpose">Purpose</label><textarea id="harness-adaptation-purpose" rows="3" maxlength="1200" required></textarea></div>
+                <div class="field"><label for="harness-adaptation-instructions">Your instructions</label><textarea id="harness-adaptation-instructions" rows="8" maxlength="6000" required></textarea></div>
+                <details class="harness-rules"><summary>Fixed source rules</summary><ol id="harness-adaptation-rules"></ol></details>
+              </section>
+              <section class="panel harness-module">
+                <span class="harness-module-number">03</span><span class="eyebrow">BOOK CHAT</span><h2>Discuss and create</h2><p class="muted">Use the complete requested scope for explanations, ideas, and on-brand scripts.</p>
+                <div class="field"><label for="harness-book_chat-purpose">Purpose</label><textarea id="harness-book_chat-purpose" rows="3" maxlength="1200" required></textarea></div>
+                <div class="field"><label for="harness-book_chat-instructions">Your instructions</label><textarea id="harness-book_chat-instructions" rows="8" maxlength="6000" required></textarea></div>
+                <details class="harness-rules"><summary>Fixed grounding rules</summary><ol id="harness-book_chat-rules"></ol></details>
+              </section>
+            </div>
+            <div class="panel harness-save"><div><strong>Apply this harness to future model calls</strong><p class="field-hint">Existing saved outputs remain unchanged. Your editable context is always subordinate to the fixed integrity and grounding rules.</p></div><button class="button primary" type="submit">Save author harness <span aria-hidden="true">↗</span></button></div>
+          </form>
         </section>
 
         <section id="page-compare" class="page" aria-labelledby="compare-title" hidden>

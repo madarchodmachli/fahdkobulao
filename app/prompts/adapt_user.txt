@@ -21,10 +21,10 @@ SOURCE PASSAGES:
 
 Instructions:
 
-- Adapt only the target section when TARGET MODE is section.
-- Passages marked as continuity context are present only to preserve flow.
+- When TARGET MODE is section, translate and adapt only that selected section. Do not draw content from other chapters.
 - Preserve the order in which target passages appear.
-- Keep the result approximately comparable in detail to the target source.
+- Begin from direct translation; use cultural adaptation as a second layer rather than replacing the source.
+- Keep the result comparable in detail to the target source and do not compress it into a summary.
 - Use only chunk IDs listed above.
 - Return the required JSON object.
 

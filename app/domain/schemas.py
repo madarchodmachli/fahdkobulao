@@ -45,6 +45,20 @@ class RomanUrduGlossary(BaseModel):
     settings: dict[str, Any] = Field(default_factory=dict)
 
 
+class ComponentHarness(BaseModel):
+    purpose: str = Field(min_length=1, max_length=1200)
+    instructions: str = Field(min_length=1, max_length=6000)
+
+
+class AuthorHarnessSettings(BaseModel):
+    personal_context: str = Field(min_length=1, max_length=6000)
+    audience_context: str = Field(min_length=1, max_length=4000)
+    brand_voice: str = Field(min_length=1, max_length=4000)
+    literal_translation: ComponentHarness
+    adaptation: ComponentHarness
+    book_chat: ComponentHarness
+
+
 class ContextPack(BaseModel):
     target_mode: Literal["section", "scenario"]
     target_section_id: str | None = None
@@ -303,6 +317,10 @@ class ChatMessageResult(BaseModel):
     content: str
     status: str
     source_chunk_ids: list[str] = Field(default_factory=list)
+    context_chunk_count: int | None = None
+    expected_chunk_count: int | None = None
+    context_section_count: int | None = None
+    context_complete: bool = False
     created_at: datetime
     usage: UsageMetrics = Field(default_factory=UsageMetrics)
 

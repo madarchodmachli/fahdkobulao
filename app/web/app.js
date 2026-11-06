@@ -1,8 +1,8 @@
 "use strict";
 // No provider keys or workflow tokens are stored in the browser.
 const $ = id => document.getElementById(id);
-const state = {sections: [], profiles: [], models: [], page: "adapt", offset: 0, busy: false, translationRunning: false, activeThread: null, freeOnlyMode: true};
-const labels = {adapt: "Adapt", library: "Library", translate: "Translate book", chat: "Book chat", compare: "Compare models", usage: "Usage", settings: "Settings & API"};
+const state = {sections: [], profiles: [], models: [], harness: null, page: "adapt", offset: 0, busy: false, translationRunning: false, activeThread: null, freeOnlyMode: true};
+const labels = {adapt: "Adapt", library: "Library", translate: "Translate book", chat: "Book chat", harness: "Author harness", compare: "Compare models", usage: "Usage", settings: "Settings & API"};
 function node(tag, text, className) {
   const el = document.createElement(tag);
   if (text != null) el.textContent = String(text);
@@ -118,6 +118,7 @@ function showPage(page) {
   if (page === "settings") loadSettings().catch(err => notice(err.message));
   if (page === "translate") loadTranslations().catch(err => notice(err.message));
   if (page === "chat") loadThreads().catch(err => notice(err.message));
+  if (page === "harness") loadHarness().catch(err => notice(err.message));
 }
 document.querySelectorAll("[data-page]").forEach(el => { el.onclick = () => showPage(el.dataset.page); });
 function closeMenu() { $("sidebar").classList.remove("open"); $("mobile-scrim").hidden = true; $("mobile-menu").setAttribute("aria-expanded", "false"); }
@@ -258,7 +259,18 @@ $("translation-refresh").onclick = action(loadTranslations);
 function renderChatMessage(message) {
   const bubble = node("article", null, `chat-message ${message.role}`);
   bubble.append(node("span", message.role === "user" ? "You" : "Book guide", "tiny-label"), node("p", message.content));
-  if (message.source_chunk_ids?.length) bubble.append(node("p", `Sources: ${message.source_chunk_ids.join(", ")}`, "chat-sources"));
+  if (message.role === "assistant" && message.expected_chunk_count != null) {
+    bubble.append(node(
+      "p",
+      `${message.context_complete ? "Complete context" : "Partial context"}: ${message.context_chunk_count}/${message.expected_chunk_count} passages${message.context_section_count ? ` across ${message.context_section_count} sections` : ""}`,
+      `chat-coverage ${message.context_complete ? "complete" : "partial"}`,
+    ));
+  }
+  if (message.source_chunk_ids?.length) {
+    const details = node("details", null, "chat-sources");
+    details.append(node("summary", `Source passage IDs (${message.source_chunk_ids.length})`), node("p", message.source_chunk_ids.join(", ")));
+    bubble.append(details);
+  }
   return bubble;
 }
 async function openThread(id) {
@@ -283,7 +295,8 @@ $("chat-form").onsubmit = action(async event => {
     state.activeThread = await api("/chat/threads", {method: "POST", body: JSON.stringify({title: content.slice(0, 72), scope: $("chat-scope").value, section_id: $("chat-scope").value === "section" ? $("chat-section").value : null, model_config_id: $("chat-model").value, profile_id: $("chat-profile").value})});
   }
   $("chat-messages").append(renderChatMessage({role: "user", content, source_chunk_ids: []})); $("chat-input").value = "";
-  const waiting = renderChatMessage({role: "assistant", content: "Reading the relevant passages…", source_chunk_ids: []}); waiting.classList.add("pending"); $("chat-messages").append(waiting);
+  const waitingText = state.activeThread.scope === "whole_book" ? "Loading all 108 passages and applying your book-chat harness…" : "Loading the complete selected section and applying your book-chat harness…";
+  const waiting = renderChatMessage({role: "assistant", content: waitingText, source_chunk_ids: []}); waiting.classList.add("pending"); $("chat-messages").append(waiting);
   try { const reply = await api(`/chat/threads/${state.activeThread.thread_id}/messages`, {method: "POST", body: JSON.stringify({content})}); waiting.replaceWith(renderChatMessage(reply)); await loadThreads(); }
   finally { $("chat-send").disabled = false; $("chat-messages").scrollTop = $("chat-messages").scrollHeight; }
 });
@@ -296,6 +309,44 @@ async function loadUsage() {
 }
 $("usage-refresh").onclick = action(loadUsage);
 setInterval(() => { if (state.page === "usage" && !document.hidden && !$("workspace").hidden) loadUsage().catch(err => notice(err.message)); }, 30000);
+const harnessModules = ["literal_translation", "adaptation", "book_chat"];
+function fillHarnessForm(harness) {
+  $("harness-personal").value = harness.personal_context;
+  $("harness-audience").value = harness.audience_context;
+  $("harness-voice").value = harness.brand_voice;
+  for (const module of harnessModules) {
+    $("harness-" + module + "-purpose").value = harness[module].purpose;
+    $("harness-" + module + "-instructions").value = harness[module].instructions;
+  }
+}
+function harnessPayload() {
+  const harness = {
+    personal_context: $("harness-personal").value.trim(),
+    audience_context: $("harness-audience").value.trim(),
+    brand_voice: $("harness-voice").value.trim(),
+  };
+  for (const module of harnessModules) harness[module] = {
+    purpose: $("harness-" + module + "-purpose").value.trim(),
+    instructions: $("harness-" + module + "-instructions").value.trim(),
+  };
+  return harness;
+}
+function renderHarness(data) {
+  state.harness = data;
+  fillHarnessForm(data.harness);
+  for (const module of harnessModules) {
+    const list = $("harness-" + module + "-rules");
+    list.replaceChildren(...(data.locked_rules[module] || []).map(rule => node("li", rule)));
+  }
+  $("harness-status").textContent = data.updated_at ? `Saved author harness · last updated ${new Date(data.updated_at).toLocaleString()}` : "Recommended author harness loaded · save it when you are ready";
+}
+async function loadHarness() { renderHarness(await api("/settings/harness")); }
+$("harness-form").onsubmit = action(async event => {
+  event.preventDefault();
+  const data = await put("/settings/harness", {harness: harnessPayload()});
+  renderHarness(data); toast("Author harness saved for future model calls");
+});
+$("harness-reset").onclick = () => { if (state.harness) { fillHarnessForm(state.harness.defaults); toast("Recommended defaults loaded — review and save"); } };
 function renderModels() {
   $("settings-models").replaceChildren(...state.models.map(model => {
     const row = node("div", null, "model-setting"), detail = node("div"), actions = node("div");

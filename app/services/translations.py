@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.db.models import Chunk, LocalizationProfile, ModelConfig, Run, TranslationJob, TranslationSegment, ChatMessage
 from app.domain.schemas import TranslationCreate, TranslationJobResult, TranslationSegmentResult
+from app.services.author_harness import compose_harness_system, harness_manifest, load_author_harness
 from app.services.llm_gateway import gateway, generation_parameters, safe_provider_message
 from app.services.prompt_builder import prompt
 from app.services.reviewer import review_translation
@@ -199,6 +200,7 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
         await session.commit()
         return await load_translation_job(session, job_id)
     profile = await session.get(LocalizationProfile, job.profile_id)
+    harness = await load_author_harness(session)
     segment.status = "processing"
     segment_id = segment.id
     segment.processing_started_at = datetime.now(UTC)
@@ -215,7 +217,10 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
     )
     try:
         result = await gateway.generate(model, [
-            {"role": "system", "content": prompt("translate_system.txt")},
+            {
+                "role": "system",
+                "content": compose_harness_system("literal_translation", prompt("translate_system.txt"), harness),
+            },
             {"role": "user", "content": user},
         ])
         translated = result.text.strip()
@@ -224,6 +229,7 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
             translated = match.group(1).strip()
         finish_reason = (result.raw_response or {}).get("finish_reason")
         flags, details = audit_translation(segment.source_text, translated, finish_reason)
+        details["author_harness"] = harness_manifest(harness, "literal_translation")
         review = await review_translation(
             session,
             chunk_id=segment.chunk_id,

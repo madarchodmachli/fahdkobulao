@@ -21,7 +21,16 @@ const fs = require("node:fs");
   const jobId = "44444444-4444-4444-8444-444444444444";
   const threadId = "55555555-5555-4555-8555-555555555555";
   const result = {run_id: runId, model_name: "Browser test model", status: "completed", title: "Baat samajhna", output_markdown: "# Baat samajhna\n\nAap ki baat aham hai.", exportable: true, provenance: [{paragraph_index: 0, paragraph_text: "Aap ki baat aham hai. <script>window.injected=true</script>", source_chunk_ids: ["test-chunk"], transformation_type: "direct_adaptation"}], validation: {passed: true}, usage: {total_tokens: 123, latency_ms: 1000, estimated_cost_usd: null}};
-  let savedGlossary = false, generation = false, translationCreated = false, chatCreated = false, chatAnswered = false;
+  const harness = {
+    personal_context: "I create source-grounded relationship education.",
+    audience_context: "Pakistani and South Asian diaspora readers.",
+    brand_voice: "Direct, warm, practical, and conversational.",
+    literal_translation: {purpose: "Translate every passage.", instructions: "Preserve every detail in modern Roman Urdu."},
+    adaptation: {purpose: "Adapt only the selected section.", instructions: "Translate first, then localize carefully."},
+    book_chat: {purpose: "Discuss the whole book and create scripts.", instructions: "Stay grounded and clearly label new synthesis."},
+  };
+  const harnessRules = {literal_translation: ["Preserve every source detail."], adaptation: ["Use only the selected section."], book_chat: ["Use the complete requested scope."]};
+  let savedGlossary = false, savedHarness = false, generation = false, translationCreated = false, chatCreated = false, chatAnswered = false;
   await page.route(base + "/**", async route => {
     const request = route.request(), url = new URL(request.url());
     if (url.pathname === "/" || url.pathname.startsWith("/assets/")) return route.continue();
@@ -38,6 +47,10 @@ const fs = require("node:fs");
       case `/runs/${runId}`: data = result; break;
       case "/settings": data = {values: {english_ratio_threshold: 0.25, maximum_consecutive_english_words: 5, reviewer_enabled: true}, glossary: {variant_to_canonical: {}, preferred_terms: {}, approved_technical_terms: [], settings: {}}, dense_retrieval_enabled: false}; break;
       case "/settings/glossary": savedGlossary = request.method() === "PUT"; data = request.postDataJSON(); break;
+      case "/settings/harness":
+        if (request.method() === "PUT") savedHarness = true;
+        data = {harness: request.method() === "PUT" ? request.postDataJSON().harness : harness, defaults: harness, locked_rules: harnessRules, updated_at: request.method() === "PUT" ? "2026-09-16T10:00:00Z" : null};
+        break;
       case "/usage/summary": data = {requests_today: 3, adaptation_calls_today: 1, translation_calls_today: 1, chat_calls_today: 1, completed_runs: 1, total_tokens_today: 123, estimated_cost_today: 0, roman_urdu_pass_rate: 1, active_runs: 0}; break;
       case "/translations":
         if (request.method() === "POST") translationCreated = true;
@@ -45,7 +58,7 @@ const fs = require("node:fs");
       case "/chat/threads":
         if (request.method() === "POST") chatCreated = true;
         data = request.method() === "POST" ? {thread_id: threadId, title: "Explain the main idea", scope: "whole_book", section_id: null, model_config_id: modelId, profile_id: "neutral", created_at: "2026-09-16T10:00:00Z", updated_at: "2026-09-16T10:00:00Z", messages: []} : []; break;
-      case `/chat/threads/${threadId}/messages`: chatAnswered = true; data = {message_id: "66666666-6666-4666-8666-666666666666", role: "assistant", content: "The book's main idea, grounded in the source.", status: "completed", source_chunk_ids: ["test-chunk"], created_at: "2026-09-16T10:00:01Z", usage: {total_tokens: 20}}; break;
+      case `/chat/threads/${threadId}/messages`: chatAnswered = true; data = {message_id: "66666666-6666-4666-8666-666666666666", role: "assistant", content: "The book's main idea, grounded in the source.", status: "completed", source_chunk_ids: Array.from({length: 108}, (_, index) => `test-chunk-${index + 1}`), context_chunk_count: 108, expected_chunk_count: 108, context_section_count: 31, context_complete: true, created_at: "2026-09-16T10:00:01Z", usage: {total_tokens: 20}}; break;
       default: throw new Error("Unexpected test request: " + url.pathname);
     }
     return route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify(data)});
@@ -70,13 +83,22 @@ const fs = require("node:fs");
   await page.locator("#close-run").click();
   await page.locator('[data-page="translate"]').click();
   await page.locator("#translation-create").click();
-  await page.getByText("108 passages", {exact: false}).waitFor();
+  await page.locator("#translation-jobs").getByText("0 of 108 passages", {exact: false}).waitFor();
   assert.ok(translationCreated);
   await page.locator('[data-page="chat"]').click();
   await page.locator("#chat-input").fill("Explain the main idea");
   await page.locator("#chat-send").click();
   await page.getByText("The book's main idea, grounded in the source.", {exact: true}).waitFor();
+  await page.getByText("Complete context: 108/108 passages across 31 sections", {exact: true}).waitFor();
   assert.ok(chatCreated && chatAnswered);
+  await page.locator('[data-page="harness"]').first().click();
+  await page.locator("#harness-form").waitFor();
+  await page.waitForFunction(expected => document.getElementById("harness-personal").value === expected, harness.personal_context);
+  await page.screenshot({path: path.join(outputDir, "harness.png"), fullPage: true, animations: "disabled"});
+  assert.equal(await page.locator("#harness-personal").inputValue(), harness.personal_context);
+  await page.locator('#harness-form button[type="submit"]').click();
+  await page.getByText("Author harness saved for future model calls", {exact: true}).waitFor();
+  assert.ok(savedHarness);
   await page.locator('[data-page="compare"]').click();
   for (const input of await page.locator("#compare-models input").all()) await input.check();
   await page.locator("#compare-button").click();
@@ -95,6 +117,6 @@ const fs = require("node:fs");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.screenshot({path: path.join(outputDir, "mobile.png"), fullPage: true, animations: "disabled"});
   assert.deepEqual(errors, []);
-  console.log("PASS: real setup gate; fixture-backed reader, translation, chat, generation, history, comparison, glossary, API, responsive layout, and HTML injection checks.");
+  console.log("PASS: real setup gate; fixture-backed reader, translation, complete-context chat, author harness, generation, history, comparison, glossary, API, responsive layout, and HTML injection checks.");
   await browser.close();
 })().catch(error => { console.error(error); process.exitCode = 1; });

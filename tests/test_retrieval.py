@@ -48,8 +48,11 @@ async def test_section_mode_returns_all_target_chunks(records: list[dict]) -> No
     target = [as_chunk(ordered[index], ordered[index - 1]["id"], ordered[index + 1]["id"]) for index in target_indexes]
     previous = as_chunk(ordered[target_indexes[0] - 1])
     following = as_chunk(ordered[target_indexes[-1] + 1])
-    passages = await retrieval.retrieve_section(FakeSession([target, [previous], [following]]), "chapter-01")
+    passages = await retrieval.retrieve_section(FakeSession([target]), "chapter-01")
     assert [item.chunk_id for item in passages if item.is_target] == [item.id for item in target]
+    assert len(passages) == len(target)
+    assert previous.id not in [item.chunk_id for item in passages]
+    assert following.id not in [item.chunk_id for item in passages]
 
 
 @pytest.mark.asyncio
@@ -57,17 +60,17 @@ async def test_section_mode_preserves_order(records: list[dict]) -> None:
     ordered = sorted(records, key=lambda row: (row["section_order"], row["chunk_index"]))
     indexes = [index for index, row in enumerate(ordered) if row["section_id"] == "chapter-01"]
     target = [as_chunk(ordered[index], ordered[index - 1]["id"], ordered[index + 1]["id"]) for index in indexes]
-    passages = await retrieval.retrieve_section(FakeSession([target, [as_chunk(ordered[indexes[0] - 1])], [as_chunk(ordered[indexes[-1] + 1])]]), "chapter-01")
+    passages = await retrieval.retrieve_section(FakeSession([target]), "chapter-01")
     assert [(item.section_order, item.chunk_index) for item in passages] == sorted((item.section_order, item.chunk_index) for item in passages)
 
 
 @pytest.mark.asyncio
-async def test_section_mode_adds_continuity_when_space_exists(records: list[dict]) -> None:
+async def test_section_mode_never_imports_adjacent_sections(records: list[dict]) -> None:
     ordered = sorted(records, key=lambda row: (row["section_order"], row["chunk_index"]))
     index = next(index for index, row in enumerate(ordered) if row["section_id"] == "foreword")
     target = [as_chunk(ordered[index], None, ordered[index + 1]["id"])]
-    passages = await retrieval.retrieve_section(FakeSession([target, [], [as_chunk(ordered[index + 1])]]), "foreword")
-    assert [item.retrieval_reason for item in passages] == ["target_section", "continuity_next"]
+    passages = await retrieval.retrieve_section(FakeSession([target]), "foreword")
+    assert [item.retrieval_reason for item in passages] == ["target_section"]
 
 
 @pytest.mark.asyncio
