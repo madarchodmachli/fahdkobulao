@@ -5,10 +5,11 @@ from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_session
-from app.domain.schemas import TranslationCreate, TranslationJobResult
+from app.domain.schemas import TranslationCreate, TranslationJobResult, TranslationJobUpdate
 from app.services.translations import (
-    create_translation_job, list_translation_jobs, load_translation_job, loss_report_text,
-    process_next_segment, retry_failed_segments, translated_book_text,
+    cancel_translation_job, create_translation_job, delete_translation_job, list_translation_jobs,
+    load_translation_job, loss_report_text, pause_translation_job, process_next_segment,
+    resume_translation_job, retry_failed_segments, translated_book_text, update_translation_job,
 )
 
 router = APIRouter(prefix="/translations", tags=["translations"])
@@ -29,9 +30,38 @@ async def job(job_id: UUID, session: AsyncSession = Depends(get_session)) -> Tra
     return await load_translation_job(session, job_id)
 
 
+@router.patch("/{job_id}", response_model=TranslationJobResult)
+async def update_job(
+    job_id: UUID,
+    request: TranslationJobUpdate,
+    session: AsyncSession = Depends(get_session),
+) -> TranslationJobResult:
+    return await update_translation_job(session, job_id, request)
+
+
+@router.delete("/{job_id}")
+async def delete_job(job_id: UUID, session: AsyncSession = Depends(get_session)) -> dict[str, str]:
+    return await delete_translation_job(session, job_id)
+
+
 @router.post("/{job_id}/next", response_model=TranslationJobResult)
 async def next_segment(job_id: UUID, session: AsyncSession = Depends(get_session)) -> TranslationJobResult:
     return await process_next_segment(session, job_id)
+
+
+@router.post("/{job_id}/pause", response_model=TranslationJobResult)
+async def pause(job_id: UUID, session: AsyncSession = Depends(get_session)) -> TranslationJobResult:
+    return await pause_translation_job(session, job_id)
+
+
+@router.post("/{job_id}/resume", response_model=TranslationJobResult)
+async def resume(job_id: UUID, session: AsyncSession = Depends(get_session)) -> TranslationJobResult:
+    return await resume_translation_job(session, job_id)
+
+
+@router.post("/{job_id}/cancel", response_model=TranslationJobResult)
+async def cancel(job_id: UUID, session: AsyncSession = Depends(get_session)) -> TranslationJobResult:
+    return await cancel_translation_job(session, job_id)
 
 
 @router.post("/{job_id}/retry", response_model=TranslationJobResult)

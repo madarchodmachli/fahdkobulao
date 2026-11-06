@@ -250,6 +250,17 @@ class TranslationCreate(BaseModel):
     profile_id: str
 
 
+class TranslationJobUpdate(BaseModel):
+    model_config_id: UUID | None = None
+    profile_id: str | None = None
+
+    @model_validator(mode="after")
+    def require_change(self) -> "TranslationJobUpdate":
+        if self.model_config_id is None and self.profile_id is None:
+            raise ValueError("Choose a model or cultural profile to update")
+        return self
+
+
 class TranslationSegmentResult(BaseModel):
     segment_id: UUID
     chunk_id: str
@@ -257,6 +268,7 @@ class TranslationSegmentResult(BaseModel):
     section_title: str
     section_order: int
     chunk_index: int
+    segment_number: int | None = None
     status: str
     source_words: int
     source_characters: int
@@ -286,7 +298,9 @@ class TranslationJobResult(BaseModel):
     source_coverage_percent: float
     exact_structural_coverage: bool
     exportable: bool
+    duplicate_prevented: bool = False
     created_at: datetime
+    updated_at: datetime
     completed_at: datetime | None = None
     next_segment: TranslationSegmentResult | None = None
 

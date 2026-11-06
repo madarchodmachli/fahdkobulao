@@ -1,7 +1,7 @@
 "use strict";
 // No provider keys or workflow tokens are stored in the browser.
 const $ = id => document.getElementById(id);
-const state = {sections: [], profiles: [], models: [], harness: null, page: "adapt", offset: 0, busy: false, translationRunning: false, activeThread: null, freeOnlyMode: true};
+const state = {sections: [], profiles: [], models: [], harness: null, page: "adapt", offset: 0, busy: false, translationRunner: null, translationPollBusy: false, activeTranslationJob: null, activeThread: null, freeOnlyMode: true};
 const labels = {adapt: "Adapt", library: "Library", translate: "Translate book", chat: "Book chat", harness: "Author harness", compare: "Compare models", usage: "Usage", settings: "Settings & API"};
 function node(tag, text, className) {
   const el = document.createElement(tag);
@@ -212,49 +212,134 @@ async function openReader(section) {
 }
 $("close-reader").onclick = () => $("reader-dialog").close();
 
-function translationCard(job) {
-  const card = node("article", null, "translation-job");
+const activeTranslationStatuses = new Set(["pending", "running", "paused"]);
+const translationStatusLabels = {pending: "Ready to start", running: "In progress", paused: "Paused", completed: "Completed", review_required: "Review needed", cancelled: "Cancelled", failed: "Failed"};
+const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+function translationName(items, id, fallback) { return items.find(item => item.id === id)?.display_name || items.find(item => item.id === id)?.name || fallback; }
+function openTranslationEditor(job) {
+  const available = state.models.filter(model => model.enabled && model.available && model.role === "generator");
+  options("translation-edit-model", available, "id", model => model.display_name);
+  options("translation-edit-profile", state.profiles.filter(profile => profile.enabled), "id", profile => profile.name);
+  $("translation-edit-model").value = job.model_config_id;
+  $("translation-edit-profile").value = job.profile_id;
+  $("translation-edit-dialog").dataset.jobId = job.job_id;
+  $("translation-edit-dialog").showModal();
+}
+async function pauseTranslation(job) {
+  state.translationRunner = null;
+  await api(`/translations/${job.job_id}/pause`, {method: "POST"});
+  toast(job.next_segment?.status === "processing" ? "Pausing after the current passage" : "Translation paused");
+  await loadTranslations();
+}
+async function cancelTranslation(job) {
+  if (!window.confirm("Cancel this translation? Completed passages will be kept, but no new passages will start.")) return;
+  if (state.translationRunner === job.job_id) state.translationRunner = null;
+  await api(`/translations/${job.job_id}/cancel`, {method: "POST"});
+  toast("Translation cancelled"); await loadTranslations();
+}
+async function deleteTranslation(job) {
+  if (!window.confirm("Permanently delete this job and all of its translated passages? This cannot be undone.")) return;
+  await api(`/translations/${job.job_id}`, {method: "DELETE"});
+  toast("Translation job deleted"); await loadTranslations();
+}
+function translationCard(job, primary = false) {
+  const card = node("article", null, `translation-job${primary ? " active" : ""}`);
   const done = job.completed_segments + job.flagged_segments;
+  const processing = job.next_segment?.status === "processing";
   const head = node("div", null, "translation-job-head");
-  const title = node("div"); title.append(node("strong", job.book_title), node("p", `${done} of ${job.total_segments} passages · ${job.source_coverage_percent.toFixed(2)}% source coverage`, "muted"));
-  head.append(title, node("span", job.status.replaceAll("_", " "), "badge" + (job.flagged_segments || job.failed_segments ? " warn" : "")));
+  const title = node("div"); title.append(node("strong", job.book_title), node("p", `${done} of ${job.total_segments} passages completed`, "muted"));
+  const badgeClass = job.status === "cancelled" || job.failed_segments ? "badge error" : (job.status === "paused" || job.flagged_segments ? "badge warn" : "badge");
+  head.append(title, node("span", translationStatusLabels[job.status] || job.status.replaceAll("_", " "), badgeClass));
+  card.append(head);
+  if (job.next_segment && activeTranslationStatuses.has(job.status)) {
+    const current = node("div", null, `translation-now${processing ? " processing" : ""}`);
+    current.append(node("i"), node("div"));
+    current.lastChild.append(
+      node("strong", processing ? `${job.status === "paused" ? "Finishing" : "Translating"} passage ${job.next_segment.segment_number} of ${job.total_segments}` : `Next: passage ${job.next_segment.segment_number} of ${job.total_segments}`),
+      node("p", job.next_segment.section_title, "muted"),
+    );
+    card.append(current);
+  }
+  const progressLabel = node("div", null, "progress-label");
+  progressLabel.append(node("span", `${job.source_coverage_percent.toFixed(2)}% source coverage`), node("span", `${job.pending_segments} remaining`));
   const track = node("div", null, "progress-track"), fill = node("span"); fill.style.width = `${Math.min(100, job.source_coverage_percent)}%`; track.append(fill);
   const facts = node("div", null, "translation-facts");
-  for (const [label, value] of [["Clean", job.completed_segments], ["Flagged", job.flagged_segments], ["Failed", job.failed_segments], ["Pending", job.pending_segments]]) { const item = node("span"); item.append(node("b", value), document.createTextNode(` ${label}`)); facts.append(item); }
-  card.append(head, track, facts);
-  const note = node("p", job.exact_structural_coverage ? "Every source passage passed the automated structural checks." : "Coverage measures passage, paragraph, number, length, and truncation signals; it does not prove semantic equivalence.", "field-hint"); card.append(note);
-  const actions = node("div", null, "run-actions");
-  if (!job.exportable && job.pending_segments) {
-    const resume = node("button", state.translationRunning ? "Stop after this passage" : "Continue translation", "button primary"); resume.type = "button";
-    resume.onclick = () => state.translationRunning ? (state.translationRunning = false) : continueTranslation(job.job_id);
-    actions.append(resume);
+  for (const [label, value] of [["Clean", job.completed_segments], ["Flagged", job.flagged_segments], ["Failed", job.failed_segments], ["Remaining", job.pending_segments]]) { const item = node("span"); item.append(node("b", value), document.createTextNode(` ${label}`)); facts.append(item); }
+  const settings = node("p", `${translationName(state.models, job.model_config_id, "Model")} · ${translationName(state.profiles, job.profile_id, "Cultural profile")}`, "translation-job-settings");
+  card.append(progressLabel, track, facts, settings);
+  const actions = node("div", null, "translation-actions");
+  if (!job.exportable && activeTranslationStatuses.has(job.status)) {
+    if (job.status === "paused" && processing) {
+      const waiting = node("button", "Finishing current passage…", "button secondary"); waiting.type = "button"; waiting.disabled = true; actions.append(waiting);
+    } else if (job.status === "running" && (processing || state.translationRunner === job.job_id)) {
+      const pause = node("button", processing ? "Pause after this passage" : "Pause", "button primary"); pause.type = "button"; pause.onclick = action(() => pauseTranslation(job)); actions.append(pause);
+    } else {
+      const play = node("button", job.status === "pending" ? "Start translating" : "Resume translating", "button primary"); play.type = "button"; play.onclick = () => continueTranslation(job.job_id); actions.append(play);
+    }
+    if ((job.status === "pending" || job.status === "paused") && !processing) { const edit = node("button", "Edit settings", "button secondary"); edit.type = "button"; edit.onclick = () => openTranslationEditor(job); actions.append(edit); }
+    const cancel = node("button", "Cancel job", "button quiet-danger"); cancel.type = "button"; cancel.onclick = action(() => cancelTranslation(job)); actions.append(cancel);
   }
-  if (job.failed_segments || job.flagged_segments) { const retry = node("button", "Retry flagged or failed passages", "button secondary"); retry.onclick = action(async () => { await api(`/translations/${job.job_id}/retry`, {method: "POST"}); await loadTranslations(); }); actions.append(retry); }
-  if (job.exportable) { const download = node("a", "Download full translation (.txt)", "button primary"); download.href = `/translations/${job.job_id}/export.txt`; actions.append(download); }
-  const report = node("a", "Download coverage report (.txt)", "button secondary"); report.href = `/translations/${job.job_id}/loss-report.txt`; actions.append(report);
-  card.append(actions, node("p", `Job ID: ${job.job_id}`, "field-hint")); return card;
+  if (job.failed_segments || job.flagged_segments) { const retry = node("button", "Retry flagged passages", "button secondary"); retry.type = "button"; retry.onclick = action(async () => { await api(`/translations/${job.job_id}/retry`, {method: "POST"}); toast("Passages queued for retry"); await loadTranslations(); }); actions.append(retry); }
+  if (job.exportable) { const download = node("a", "Download full translation", "button primary"); download.href = `/translations/${job.job_id}/export.txt`; actions.append(download); }
+  const report = node("a", "Coverage report", "button secondary"); report.href = `/translations/${job.job_id}/loss-report.txt`; actions.append(report);
+  if (!processing && !activeTranslationStatuses.has(job.status)) { const remove = node("button", "Delete", "button quiet-danger"); remove.type = "button"; remove.onclick = action(() => deleteTranslation(job)); actions.append(remove); }
+  card.append(actions, node("p", `Created ${new Date(job.created_at).toLocaleString()} · Job ${job.job_id}`, "job-meta")); return card;
 }
 async function loadTranslations() {
-  const jobs = await api("/translations");
-  $("translation-jobs").replaceChildren(...(jobs.length ? jobs.map(translationCard) : [node("p", "No complete-book translation jobs yet.", "muted")]));
+  if (state.translationPollBusy) return;
+  state.translationPollBusy = true;
+  try {
+    const jobs = await api("/translations");
+    const active = jobs.find(job => activeTranslationStatuses.has(job.status));
+    const featured = active || jobs[0];
+    state.activeTranslationJob = active || null;
+    const available = state.models.some(model => model.enabled && model.available && model.role === "generator") && state.profiles.some(profile => profile.enabled);
+    $("translation-create").disabled = !available || !!active;
+    $("translation-create").textContent = active ? "One active translation already exists" : "Create translation job";
+    $("translation-create-note").textContent = active ? "Duplicate protection is active. Pause, resume, edit, cancel, or delete the job on the right." : "All 108 passages will be queued once, in reading order.";
+    if (!jobs.length) { $("translation-jobs").replaceChildren(node("div", "No translation yet. Choose your model and cultural profile to begin.", "translation-empty")); return; }
+    const content = document.createDocumentFragment();
+    if (featured) content.append(translationCard(featured, true));
+    const history = jobs.filter(job => job.job_id !== featured?.job_id);
+    if (history.length) {
+      const details = node("details", null, "translation-history");
+      details.append(node("summary", `${history.length} past or cancelled job${history.length === 1 ? "" : "s"}`));
+      history.forEach(job => details.append(translationCard(job)));
+      content.append(details);
+    }
+    $("translation-jobs").replaceChildren(content);
+  } finally { state.translationPollBusy = false; }
 }
 async function continueTranslation(jobId) {
-  state.translationRunning = true; notice("");
+  if (state.translationRunner && state.translationRunner !== jobId) return;
+  state.translationRunner = jobId; notice("");
   try {
-    while (state.translationRunning) {
+    await api(`/translations/${jobId}/resume`, {method: "POST"});
+    await loadTranslations();
+    while (state.translationRunner === jobId) {
       const job = await api(`/translations/${jobId}/next`, {method: "POST"});
-      $("translation-jobs").replaceChildren(translationCard(job));
-      if (job.exportable || (!job.pending_segments && job.failed_segments)) break;
+      await loadTranslations();
+      if (job.exportable || job.status === "cancelled" || job.status === "paused" || (!job.pending_segments && job.failed_segments)) break;
+      if (job.next_segment?.status === "processing") await delay(1500);
     }
   } catch (err) { notice(err.message); }
-  finally { state.translationRunning = false; await loadTranslations().catch(() => {}); }
+  finally { if (state.translationRunner === jobId) state.translationRunner = null; await loadTranslations().catch(() => {}); }
 }
 $("translation-form").onsubmit = action(async event => {
   event.preventDefault();
   const job = await api("/translations", {method: "POST", body: JSON.stringify({model_config_id: $("translation-model").value, profile_id: $("translation-profile").value})});
-  $("translation-jobs").replaceChildren(translationCard(job)); toast("Translation job created");
+  toast(job.duplicate_prevented ? "The existing active translation was opened — no duplicate was created" : "Translation job created");
+  await loadTranslations();
 });
 $("translation-refresh").onclick = action(loadTranslations);
+$("translation-edit-close").onclick = () => $("translation-edit-dialog").close();
+$("translation-edit-cancel").onclick = () => $("translation-edit-dialog").close();
+$("translation-edit-form").onsubmit = action(async event => {
+  event.preventDefault(); const jobId = $("translation-edit-dialog").dataset.jobId;
+  await api(`/translations/${jobId}`, {method: "PATCH", body: JSON.stringify({model_config_id: $("translation-edit-model").value, profile_id: $("translation-edit-profile").value})});
+  $("translation-edit-dialog").close(); toast("Settings updated for remaining passages"); await loadTranslations();
+});
+setInterval(() => { if (state.page === "translate" && !document.hidden && !$("workspace").hidden) loadTranslations().catch(err => notice(err.message)); }, 1500);
 
 function renderChatMessage(message) {
   const bubble = node("article", null, `chat-message ${message.role}`);

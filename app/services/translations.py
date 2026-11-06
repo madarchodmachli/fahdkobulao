@@ -7,12 +7,13 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.models import Chunk, LocalizationProfile, ModelConfig, Run, TranslationJob, TranslationSegment, ChatMessage
-from app.domain.schemas import TranslationCreate, TranslationJobResult, TranslationSegmentResult
+from app.domain.schemas import TranslationCreate, TranslationJobResult, TranslationJobUpdate, TranslationSegmentResult
 from app.services.author_harness import compose_harness_system, harness_manifest, load_author_harness
 from app.services.llm_gateway import gateway, generation_parameters, safe_provider_message
 from app.services.prompt_builder import prompt
@@ -22,6 +23,8 @@ WORD = re.compile(r"\S+")
 NUMBER = re.compile(r"\b\d+(?:[.,]\d+)*\b")
 NON_LATIN_SCRIPT = re.compile(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]")
 FENCE = re.compile(r"^\s*```(?:text)?\s*(.*?)\s*```\s*$", re.I | re.S)
+ACTIVE_JOB_STATUSES = ("pending", "running", "paused")
+FINISHED_JOB_STATUSES = ("completed", "review_required", "cancelled")
 
 
 def _paragraphs(text: str) -> list[str]:
@@ -109,10 +112,16 @@ def _segment_result(row: TranslationSegment) -> TranslationSegmentResult:
     )
 
 
-async def load_translation_job(session: AsyncSession, job_id: UUID) -> TranslationJobResult:
+async def load_translation_job(
+    session: AsyncSession,
+    job_id: UUID,
+    *,
+    duplicate_prevented: bool = False,
+) -> TranslationJobResult:
     job = await session.get(TranslationJob, job_id)
     if job is None:
         raise HTTPException(404, "Translation job not found")
+    await session.refresh(job)
     row = (await session.execute(select(
         func.count(TranslationSegment.id).filter(TranslationSegment.status == "completed").label("completed"),
         func.count(TranslationSegment.id).filter(TranslationSegment.status == "flagged").label("flagged"),
@@ -126,9 +135,21 @@ async def load_translation_job(session: AsyncSession, job_id: UUID) -> Translati
         TranslationSegment.job_id == job_id,
         TranslationSegment.status.in_(("pending", "processing", "failed")),
     ).order_by(TranslationSegment.section_order, TranslationSegment.chunk_index).limit(1))).scalar_one_or_none()
+    segment_number = None
+    if next_row is not None:
+        segment_number = await session.scalar(select(func.count()).select_from(TranslationSegment).where(
+            TranslationSegment.job_id == job_id,
+            or_(
+                TranslationSegment.section_order < next_row.section_order,
+                and_(
+                    TranslationSegment.section_order == next_row.section_order,
+                    TranslationSegment.chunk_index <= next_row.chunk_index,
+                ),
+            ),
+        )) or 1
     finished = int(row.completed) + int(row.flagged)
     coverage = (int(row.covered_chars) / job.source_characters * 100) if job.source_characters else 0.0
-    if finished == job.total_segments:
+    if finished == job.total_segments and job.status != "cancelled":
         final_status = "review_required" if row.flagged else "completed"
         if job.status != final_status:
             job.status = final_status
@@ -142,8 +163,12 @@ async def load_translation_job(session: AsyncSession, job_id: UUID) -> Translati
         source_characters=job.source_characters, translated_words=int(row.translated_words),
         translated_characters=int(row.translated_chars), source_coverage_percent=round(coverage, 2),
         exact_structural_coverage=finished == job.total_segments and not row.flagged,
-        exportable=finished == job.total_segments, created_at=job.created_at, completed_at=job.completed_at,
-        next_segment=_segment_result(next_row) if next_row else None,
+        exportable=finished == job.total_segments, duplicate_prevented=duplicate_prevented,
+        created_at=job.created_at, updated_at=job.updated_at, completed_at=job.completed_at,
+        next_segment=(
+            _segment_result(next_row).model_copy(update={"segment_number": int(segment_number)})
+            if next_row else None
+        ),
     )
 
 
@@ -155,6 +180,12 @@ async def create_translation_job(session: AsyncSession, request: TranslationCrea
     chunks = list((await session.execute(select(Chunk).order_by(Chunk.section_order, Chunk.chunk_index))).scalars().all())
     if not chunks:
         raise HTTPException(409, "The source corpus is empty")
+    active_id = await session.scalar(select(TranslationJob.id).where(
+        TranslationJob.book_id == chunks[0].book_id,
+        TranslationJob.status.in_(ACTIVE_JOB_STATUSES),
+    ).order_by(TranslationJob.created_at.asc()).limit(1))
+    if active_id is not None:
+        return await load_translation_job(session, active_id, duplicate_prevented=True)
     source_words = sum(_count(row.text)[0] for row in chunks)
     source_chars = sum(len(row.text) for row in chunks)
     job = TranslationJob(
@@ -163,7 +194,17 @@ async def create_translation_job(session: AsyncSession, request: TranslationCrea
         source_words=source_words, source_characters=source_chars,
     )
     session.add(job)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        active_id = await session.scalar(select(TranslationJob.id).where(
+            TranslationJob.book_id == chunks[0].book_id,
+            TranslationJob.status.in_(ACTIVE_JOB_STATUSES),
+        ).order_by(TranslationJob.created_at.asc()).limit(1))
+        if active_id is None:
+            raise
+        return await load_translation_job(session, active_id, duplicate_prevented=True)
     for row in chunks:
         words, chars, paragraphs = _count(row.text)
         session.add(TranslationSegment(
@@ -183,16 +224,29 @@ async def list_translation_jobs(session: AsyncSession) -> list[TranslationJobRes
 
 
 async def process_next_segment(session: AsyncSession, job_id: UUID) -> TranslationJobResult:
-    job = await session.get(TranslationJob, job_id)
+    job = (await session.execute(select(TranslationJob).where(
+        TranslationJob.id == job_id,
+    ).with_for_update())).scalar_one_or_none()
     if job is None:
         raise HTTPException(404, "Translation job not found")
-    model = await _ready_model(session, job.model_config_id)
-    await enforce_generation_quota(session)
+    if job.status == "paused":
+        raise HTTPException(409, "This translation is paused. Resume it before translating another passage.")
+    if job.status in FINISHED_JOB_STATUSES:
+        return await load_translation_job(session, job_id)
     stale = datetime.now(UTC) - timedelta(minutes=10)
     await session.execute(update(TranslationSegment).where(
         TranslationSegment.job_id == job_id, TranslationSegment.status == "processing",
         TranslationSegment.processing_started_at < stale,
-    ).values(status="pending", error_message="Recovered after an interrupted request"))
+    ).values(status="pending", processing_started_at=None, error_message="Recovered after an interrupted request"))
+    processing_id = await session.scalar(select(TranslationSegment.id).where(
+        TranslationSegment.job_id == job_id,
+        TranslationSegment.status == "processing",
+    ).limit(1))
+    if processing_id is not None:
+        await session.commit()
+        return await load_translation_job(session, job_id)
+    model = await _ready_model(session, job.model_config_id)
+    await enforce_generation_quota(session)
     segment = (await session.execute(select(TranslationSegment).where(
         TranslationSegment.job_id == job_id, TranslationSegment.status == "pending",
     ).order_by(TranslationSegment.section_order, TranslationSegment.chunk_index).with_for_update(skip_locked=True).limit(1))).scalar_one_or_none()
@@ -273,14 +327,108 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
     return await load_translation_job(session, job_id)
 
 
+async def pause_translation_job(session: AsyncSession, job_id: UUID) -> TranslationJobResult:
+    job = (await session.execute(select(TranslationJob).where(
+        TranslationJob.id == job_id,
+    ).with_for_update())).scalar_one_or_none()
+    if job is None:
+        raise HTTPException(404, "Translation job not found")
+    if job.status in FINISHED_JOB_STATUSES:
+        return await load_translation_job(session, job_id)
+    job.status = "paused"
+    await session.commit()
+    return await load_translation_job(session, job_id)
+
+
+async def resume_translation_job(session: AsyncSession, job_id: UUID) -> TranslationJobResult:
+    job = (await session.execute(select(TranslationJob).where(
+        TranslationJob.id == job_id,
+    ).with_for_update())).scalar_one_or_none()
+    if job is None:
+        raise HTTPException(404, "Translation job not found")
+    if job.status == "cancelled":
+        raise HTTPException(409, "A cancelled translation cannot be resumed. Delete it and create a new job.")
+    if job.status in ("completed", "review_required"):
+        return await load_translation_job(session, job_id)
+    job.status = "running"
+    job.completed_at = None
+    await session.commit()
+    return await load_translation_job(session, job_id)
+
+
+async def cancel_translation_job(session: AsyncSession, job_id: UUID) -> TranslationJobResult:
+    job = (await session.execute(select(TranslationJob).where(
+        TranslationJob.id == job_id,
+    ).with_for_update())).scalar_one_or_none()
+    if job is None:
+        raise HTTPException(404, "Translation job not found")
+    if job.status in ("completed", "review_required"):
+        raise HTTPException(409, "A completed translation does not need cancelling. You can delete it instead.")
+    job.status = "cancelled"
+    job.completed_at = datetime.now(UTC)
+    await session.commit()
+    return await load_translation_job(session, job_id)
+
+
+async def update_translation_job(
+    session: AsyncSession,
+    job_id: UUID,
+    update_request: TranslationJobUpdate,
+) -> TranslationJobResult:
+    job = (await session.execute(select(TranslationJob).where(
+        TranslationJob.id == job_id,
+    ).with_for_update())).scalar_one_or_none()
+    if job is None:
+        raise HTTPException(404, "Translation job not found")
+    if job.status not in ("pending", "paused"):
+        raise HTTPException(409, "Pause the translation before changing its model or cultural profile.")
+    processing = await session.scalar(select(func.count()).select_from(TranslationSegment).where(
+        TranslationSegment.job_id == job_id,
+        TranslationSegment.status == "processing",
+    )) or 0
+    if processing:
+        raise HTTPException(409, "Wait for the in-flight passage to finish before editing this translation.")
+    if update_request.model_config_id is not None:
+        await _ready_model(session, update_request.model_config_id)
+        job.model_config_id = update_request.model_config_id
+    if update_request.profile_id is not None:
+        profile = await session.get(LocalizationProfile, update_request.profile_id)
+        if profile is None or not profile.enabled:
+            raise HTTPException(422, "Select an enabled localization profile")
+        job.profile_id = update_request.profile_id
+    await session.commit()
+    return await load_translation_job(session, job_id)
+
+
+async def delete_translation_job(session: AsyncSession, job_id: UUID) -> dict[str, str]:
+    job = (await session.execute(select(TranslationJob).where(
+        TranslationJob.id == job_id,
+    ).with_for_update())).scalar_one_or_none()
+    if job is None:
+        raise HTTPException(404, "Translation job not found")
+    if job.status in ACTIVE_JOB_STATUSES:
+        raise HTTPException(409, "Cancel this active translation before deleting it.")
+    processing = await session.scalar(select(func.count()).select_from(TranslationSegment).where(
+        TranslationSegment.job_id == job_id,
+        TranslationSegment.status == "processing",
+    )) or 0
+    if processing:
+        raise HTTPException(409, "Cancel the job and wait for the in-flight passage to finish before deleting it.")
+    await session.execute(delete(TranslationJob).where(TranslationJob.id == job_id))
+    await session.commit()
+    return {"deleted_job_id": str(job_id)}
+
+
 async def retry_failed_segments(session: AsyncSession, job_id: UUID) -> TranslationJobResult:
     job = await session.get(TranslationJob, job_id)
     if job is None:
         raise HTTPException(404, "Translation job not found")
+    if job.status == "cancelled":
+        raise HTTPException(409, "A cancelled translation cannot be retried")
     await session.execute(update(TranslationSegment).where(
         TranslationSegment.job_id == job_id, TranslationSegment.status.in_(("failed", "flagged")),
     ).values(status="pending", error_message=None, loss_flags=[]))
-    job.status = "running" if job.started_at else "pending"
+    job.status = "paused" if job.status == "paused" else ("running" if job.started_at else "pending")
     job.completed_at = None
     await session.commit()
     return await load_translation_job(session, job_id)

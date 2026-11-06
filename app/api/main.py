@@ -56,7 +56,7 @@ async def owner_access(request: Request, call_next):
             allowed_read = path.startswith(("/runs", "/sections", "/profiles", "/usage", "/corpus/summary", "/translations", "/chat"))
             allowed_write = config.workflow_writes_enabled and (
                 path in {"/generate", "/compare", "/translations", "/chat/threads"}
-                or (path.startswith("/translations/") and path.endswith(("/next", "/retry")))
+                or (path.startswith("/translations/") and path.endswith(("/next", "/retry", "/pause", "/resume", "/cancel")))
                 or (path.startswith("/chat/threads/") and path.endswith("/messages"))
             )
             if not ((request.method in {"GET", "HEAD"} and allowed_read) or (request.method == "POST" and allowed_write)):

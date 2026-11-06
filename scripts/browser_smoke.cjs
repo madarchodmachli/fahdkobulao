@@ -30,7 +30,8 @@ const fs = require("node:fs");
     book_chat: {purpose: "Discuss the whole book and create scripts.", instructions: "Stay grounded and clearly label new synthesis."},
   };
   const harnessRules = {literal_translation: ["Preserve every source detail."], adaptation: ["Use only the selected section."], book_chat: ["Use the complete requested scope."]};
-  let savedGlossary = false, savedHarness = false, generation = false, translationCreated = false, chatCreated = false, chatAnswered = false;
+  let savedGlossary = false, savedHarness = false, generation = false, translationCreated = false, translationEdited = false, translationJob = null, chatCreated = false, chatAnswered = false;
+  const makeTranslationJob = () => ({job_id: jobId, book_id: "talking-to-men", book_title: "Talking to Men", model_config_id: modelId, profile_id: "neutral", status: "pending", total_segments: 108, completed_segments: 0, flagged_segments: 0, failed_segments: 0, pending_segments: 108, source_words: 1000, source_characters: 6000, translated_words: 0, translated_characters: 0, source_coverage_percent: 0, exact_structural_coverage: false, exportable: false, duplicate_prevented: false, created_at: "2026-09-16T10:00:00Z", updated_at: "2026-09-16T10:00:00Z", completed_at: null, next_segment: {segment_id: "77777777-7777-4777-8777-777777777777", chunk_id: "test-chunk", section_id: "foreword", section_title: "Foreword", section_order: 1, chunk_index: 0, segment_number: 1, status: "pending", source_words: 50, source_characters: 300, loss_flags: []}});
   await page.route(base + "/**", async route => {
     const request = route.request(), url = new URL(request.url());
     if (url.pathname === "/" || url.pathname.startsWith("/assets/")) return route.continue();
@@ -53,8 +54,23 @@ const fs = require("node:fs");
         break;
       case "/usage/summary": data = {requests_today: 3, adaptation_calls_today: 1, translation_calls_today: 1, chat_calls_today: 1, completed_runs: 1, total_tokens_today: 123, estimated_cost_today: 0, roman_urdu_pass_rate: 1, active_runs: 0}; break;
       case "/translations":
-        if (request.method() === "POST") translationCreated = true;
-        data = request.method() === "POST" ? {job_id: jobId, book_id: "talking-to-men", book_title: "Talking to Men", model_config_id: modelId, profile_id: "neutral", status: "pending", total_segments: 108, completed_segments: 0, flagged_segments: 0, failed_segments: 0, pending_segments: 108, source_words: 1000, source_characters: 6000, translated_words: 0, translated_characters: 0, source_coverage_percent: 0, exact_structural_coverage: false, exportable: false, created_at: "2026-09-16T10:00:00Z", completed_at: null, next_segment: null} : []; break;
+        if (request.method() === "POST") { translationCreated = true; translationJob ||= makeTranslationJob(); }
+        data = request.method() === "POST" ? translationJob : (translationJob ? [translationJob] : []); break;
+      case `/translations/${jobId}`:
+        if (request.method() === "PATCH") { translationEdited = true; Object.assign(translationJob, request.postDataJSON()); data = translationJob; }
+        else if (request.method() === "DELETE") { translationJob = null; data = {deleted_job_id: jobId}; }
+        else data = translationJob;
+        break;
+      case `/translations/${jobId}/resume`: translationJob.status = "running"; data = translationJob; break;
+      case `/translations/${jobId}/pause`: translationJob.status = "paused"; data = translationJob; break;
+      case `/translations/${jobId}/cancel`: translationJob.status = "cancelled"; translationJob.completed_at = "2026-09-16T10:01:00Z"; data = translationJob; break;
+      case `/translations/${jobId}/next`:
+        translationJob.next_segment.status = "processing";
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        translationJob.completed_segments = 1; translationJob.pending_segments = 107; translationJob.source_coverage_percent = 0.92;
+        translationJob.next_segment = {...translationJob.next_segment, chunk_id: "test-chunk-2", segment_number: 2, status: "pending"};
+        data = translationJob;
+        break;
       case "/chat/threads":
         if (request.method() === "POST") chatCreated = true;
         data = request.method() === "POST" ? {thread_id: threadId, title: "Explain the main idea", scope: "whole_book", section_id: null, model_config_id: modelId, profile_id: "neutral", created_at: "2026-09-16T10:00:00Z", updated_at: "2026-09-16T10:00:00Z", messages: []} : []; break;
@@ -85,6 +101,24 @@ const fs = require("node:fs");
   await page.locator("#translation-create").click();
   await page.locator("#translation-jobs").getByText("0 of 108 passages", {exact: false}).waitFor();
   assert.ok(translationCreated);
+  assert.equal(await page.locator("#translation-create").isDisabled(), true);
+  await page.getByRole("button", {name: "Start translating"}).click();
+  await page.getByText("Translating passage 1 of 108", {exact: true}).waitFor();
+  await page.getByRole("button", {name: "Pause after this passage"}).click();
+  await page.getByText("Paused", {exact: true}).waitFor();
+  await page.getByRole("button", {name: "Edit settings"}).waitFor();
+  await page.screenshot({path: path.join(outputDir, "translation-manager.png"), fullPage: true, animations: "disabled"});
+  await page.getByRole("button", {name: "Edit settings"}).click();
+  await page.locator("#translation-edit-dialog[open]").waitFor();
+  await page.locator('#translation-edit-form button[type="submit"]').click();
+  await page.getByText("Settings updated for remaining passages", {exact: true}).waitFor();
+  assert.ok(translationEdited);
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", {name: "Cancel job"}).click();
+  await page.getByText("Cancelled", {exact: true}).waitFor();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", {name: "Delete", exact: true}).click();
+  await page.getByText("No translation yet. Choose your model and cultural profile to begin.", {exact: true}).waitFor();
   await page.locator('[data-page="chat"]').click();
   await page.locator("#chat-input").fill("Explain the main idea");
   await page.locator("#chat-send").click();
@@ -117,6 +151,6 @@ const fs = require("node:fs");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.screenshot({path: path.join(outputDir, "mobile.png"), fullPage: true, animations: "disabled"});
   assert.deepEqual(errors, []);
-  console.log("PASS: real setup gate; fixture-backed reader, translation, complete-context chat, author harness, generation, history, comparison, glossary, API, responsive layout, and HTML injection checks.");
+  console.log("PASS: live translation progress/pause/edit/cancel/delete, duplicate blocking, reader, complete-context chat, author harness, generation, history, comparison, glossary, API, responsive layout, and HTML injection checks.");
   await browser.close();
 })().catch(error => { console.error(error); process.exitCode = 1; });

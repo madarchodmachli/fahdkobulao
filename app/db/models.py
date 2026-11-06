@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, Computed, DateTime, Float, ForeignKey, Index, Integer, Numeric, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Computed, DateTime, Float, ForeignKey, Index, Integer, Numeric, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -165,6 +165,12 @@ class TranslationJob(Base):
         Index("translation_jobs_created_idx", "created_at"),
         Index("translation_jobs_model_idx", "model_config_id"),
         Index("translation_jobs_profile_idx", "profile_id"),
+        Index(
+            "translation_jobs_one_active_per_book_idx",
+            "book_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending','running','paused')"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
@@ -189,6 +195,12 @@ class TranslationSegment(Base):
         UniqueConstraint("job_id", "chunk_id"),
         Index("translation_segments_queue_idx", "job_id", "status", "section_order", "chunk_index"),
         Index("translation_segments_chunk_idx", "chunk_id"),
+        Index(
+            "translation_segments_one_processing_per_job_idx",
+            "job_id",
+            unique=True,
+            postgresql_where=text("status = 'processing'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
