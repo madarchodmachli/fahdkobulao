@@ -42,12 +42,10 @@ async def update_settings(update: SettingsUpdate, session: AsyncSession = Depend
             valid = type(value) in (int, float) and 0 <= value <= 1
         elif key == "maximum_consecutive_english_words":
             valid = type(value) is int and 0 <= value <= 50
-        elif key == "reviewer_enabled":
-            valid = type(value) is bool
         else:
             valid = False
         if not valid:
-            raise HTTPException(422, "Only valid language-check limits and the integrity-reviewer switch may be updated")
+            raise HTTPException(422, "Only valid English ratio (0–1) and consecutive-word (0–50) limits may be updated")
     for key, value in update.values.items():
         row = await session.get(AppSetting, key)
         if row is None:

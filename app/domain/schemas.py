@@ -303,10 +303,6 @@ class ChatMessageResult(BaseModel):
     content: str
     status: str
     source_chunk_ids: list[str] = Field(default_factory=list)
-    context_chunk_count: int = 0
-    expected_chunk_count: int | None = None
-    context_section_count: int | None = None
-    context_complete: bool = False
     created_at: datetime
     usage: UsageMetrics = Field(default_factory=UsageMetrics)
 

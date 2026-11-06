@@ -1,8 +1,8 @@
 "use strict";
 // No provider keys or workflow tokens are stored in the browser.
 const $ = id => document.getElementById(id);
-const state = {sections: [], profiles: [], models: [], knowledge: null, page: "adapt", offset: 0, busy: false, translationRunning: false, activeThread: null, freeOnlyMode: true};
-const labels = {adapt: "Adapt", library: "Library", translate: "Translate book", chat: "Book chat", compare: "Compare models", usage: "Usage", knowledge: "Knowledge base", settings: "Settings & API"};
+const state = {sections: [], profiles: [], models: [], page: "adapt", offset: 0, busy: false, translationRunning: false, activeThread: null, freeOnlyMode: true};
+const labels = {adapt: "Adapt", library: "Library", translate: "Translate book", chat: "Book chat", compare: "Compare models", usage: "Usage", settings: "Settings & API"};
 function node(tag, text, className) {
   const el = document.createElement(tag);
   if (text != null) el.textContent = String(text);
@@ -73,10 +73,6 @@ async function loadWorkspace() {
   options("adapt-model", available, "id", m => m.display_name);
   options("translation-model", available, "id", m => m.display_name);
   options("chat-model", available, "id", m => m.display_name);
-  const primary = available.find(model => model.config_key === "primary");
-  const bookChat = available.find(model => model.config_key === "secondary");
-  if (primary) { $("adapt-model").value = primary.id; $("translation-model").value = primary.id; }
-  if (bookChat && !state.activeThread) $("chat-model").value = bookChat.id;
   $("model-notice").hidden = !!available.length;
   $("model-notice").textContent = "No generation model is ready. Configure a model ID and credentials in your server environment, sync the registry, then test the connection.";
   $("compare-models").replaceChildren(...available.map(m => {
@@ -122,7 +118,6 @@ function showPage(page) {
   if (page === "settings") loadSettings().catch(err => notice(err.message));
   if (page === "translate") loadTranslations().catch(err => notice(err.message));
   if (page === "chat") loadThreads().catch(err => notice(err.message));
-  if (page === "knowledge") loadKnowledgeBase().catch(err => notice(err.message));
 }
 document.querySelectorAll("[data-page]").forEach(el => { el.onclick = () => showPage(el.dataset.page); });
 function closeMenu() { $("sidebar").classList.remove("open"); $("mobile-scrim").hidden = true; $("mobile-menu").setAttribute("aria-expanded", "false"); }
@@ -263,14 +258,7 @@ $("translation-refresh").onclick = action(loadTranslations);
 function renderChatMessage(message) {
   const bubble = node("article", null, `chat-message ${message.role}`);
   bubble.append(node("span", message.role === "user" ? "You" : "Book guide", "tiny-label"), node("p", message.content));
-  if (message.role === "assistant" && message.expected_chunk_count != null) {
-    const coverage = node("p", `${message.context_complete ? "Complete context" : "Partial context"}: ${message.context_chunk_count}/${message.expected_chunk_count} passages${message.context_section_count ? ` across ${message.context_section_count} section${message.context_section_count === 1 ? "" : "s"}` : ""}`, `chat-coverage ${message.context_complete ? "complete" : "partial"}`);
-    bubble.append(coverage);
-  }
-  if (message.source_chunk_ids?.length) {
-    const details = node("details", null, "chat-sources"), summary = node("summary", `Source passage IDs (${message.source_chunk_ids.length})`), list = node("p", message.source_chunk_ids.join(", "));
-    details.append(summary, list); bubble.append(details);
-  }
+  if (message.source_chunk_ids?.length) bubble.append(node("p", `Sources: ${message.source_chunk_ids.join(", ")}`, "chat-sources"));
   return bubble;
 }
 async function openThread(id) {
@@ -295,8 +283,7 @@ $("chat-form").onsubmit = action(async event => {
     state.activeThread = await api("/chat/threads", {method: "POST", body: JSON.stringify({title: content.slice(0, 72), scope: $("chat-scope").value, section_id: $("chat-scope").value === "section" ? $("chat-section").value : null, model_config_id: $("chat-model").value, profile_id: $("chat-profile").value})});
   }
   $("chat-messages").append(renderChatMessage({role: "user", content, source_chunk_ids: []})); $("chat-input").value = "";
-  const waitingText = state.activeThread.scope === "whole_book" ? "Loading and reading all 108 passages…" : "Reading every passage in this section…";
-  const waiting = renderChatMessage({role: "assistant", content: waitingText, source_chunk_ids: []}); waiting.classList.add("pending"); $("chat-messages").append(waiting);
+  const waiting = renderChatMessage({role: "assistant", content: "Reading the relevant passages…", source_chunk_ids: []}); waiting.classList.add("pending"); $("chat-messages").append(waiting);
   try { const reply = await api(`/chat/threads/${state.activeThread.thread_id}/messages`, {method: "POST", body: JSON.stringify({content})}); waiting.replaceWith(renderChatMessage(reply)); await loadThreads(); }
   finally { $("chat-send").disabled = false; $("chat-messages").scrollTop = $("chat-messages").scrollHeight; }
 });
@@ -309,32 +296,6 @@ async function loadUsage() {
 }
 $("usage-refresh").onclick = action(loadUsage);
 setInterval(() => { if (state.page === "usage" && !document.hidden && !$("workspace").hidden) loadUsage().catch(err => notice(err.message)); }, 30000);
-function renderKnowledgeBase() {
-  const data = state.knowledge;
-  if (!data) return;
-  const corpus = data.corpus || {};
-  const status = node("div", null, "knowledge-status-inner");
-  const summary = node("div"); summary.append(node("span", corpus.complete ? "COMPLETE CORPUS" : "CORPUS NEEDS ATTENTION", `badge${corpus.complete ? "" : " warn"}`), node("h2", corpus.book_title || "Source corpus"), node("p", `${corpus.chunks ?? 0}/108 passages · ${corpus.sections ?? 0}/31 sections · ${corpus.chapters ?? 0}/27 chapters`, "muted"));
-  const integrity = node("div", null, "knowledge-integrity"); integrity.append(node("strong", corpus.chain_valid ? "Reading-order chain verified" : "Reading-order chain incomplete"), node("span", `${data.components.length} component guides available`, "muted"));
-  status.append(summary, integrity); $("knowledge-status").replaceChildren(status);
-  const term = $("knowledge-search").value.trim().toLowerCase();
-  const components = data.components.filter(item => !term || JSON.stringify(item).toLowerCase().includes(term));
-  $("knowledge-list").replaceChildren(...components.map(item => {
-    const card = node("article", null, "panel knowledge-card");
-    const top = node("div", null, "knowledge-card-head"); top.append(node("span", item.id.toUpperCase(), "tiny-label"), node("h2", item.title));
-    card.append(top, node("p", item.purpose, "knowledge-purpose"));
-    for (const [heading, values] of [["How to use it", item.instructions], ["What it guarantees", item.guarantees]]) {
-      const section = node("section"); section.append(node("h3", heading));
-      const list = node("ol"); values.forEach(value => list.append(node("li", value))); section.append(list); card.append(section);
-    }
-    const routes = node("div", null, "knowledge-routes"); routes.append(node("h3", "API")); item.api.forEach(route => routes.append(node("code", route))); card.append(routes);
-    return card;
-  }));
-  if (!components.length) $("knowledge-list").append(node("p", "No component guide matches that search.", "quiet-empty"));
-}
-async function loadKnowledgeBase() { state.knowledge = await api("/knowledge-base"); renderKnowledgeBase(); }
-$("knowledge-search").oninput = renderKnowledgeBase;
-$("knowledge-refresh").onclick = action(loadKnowledgeBase);
 function renderModels() {
   $("settings-models").replaceChildren(...state.models.map(model => {
     const row = node("div", null, "model-setting"), detail = node("div"), actions = node("div");
@@ -350,7 +311,6 @@ async function loadSettings() {
   state.freeOnlyMode = data.free_only_mode !== false;
   $("english-ratio").value = data.values.english_ratio_threshold ?? 0.25;
   $("english-words").value = data.values.maximum_consecutive_english_words ?? 5;
-  $("reviewer-enabled").checked = data.values.reviewer_enabled === true;
   $("glossary-json").value = JSON.stringify(data.glossary, null, 2);
   $("retrieval-status").textContent = data.dense_retrieval_enabled ? "Optional dense retrieval enabled." : "Optional embeddings are off. Source retrieval remains available.";
   renderModels(); editProfile(); apiExample();
@@ -359,7 +319,7 @@ $("settings-refresh").onclick = action(async () => { await loadWorkspace(); awai
 $("sync-models").onclick = action(async () => { state.models = await api("/models/sync", {method: "POST"}); await loadWorkspace(); toast("Model environment synchronized"); });
 $("settings-profile").onchange = editProfile;
 $("profile-form").onsubmit = action(async event => { event.preventDefault(); await put(`/profiles/${encodeURIComponent($("settings-profile").value)}`, {description: $("settings-profile-description").value, rules: JSON.parse($("settings-profile-rules").value), enabled: $("settings-profile-enabled").checked}); await loadWorkspace(); toast("Profile saved"); });
-$("validation-form").onsubmit = action(async event => { event.preventDefault(); await put("/settings", {values: {english_ratio_threshold: Number($("english-ratio").value), maximum_consecutive_english_words: Number($("english-words").value), reviewer_enabled: $("reviewer-enabled").checked}}); toast("Language and integrity checks saved"); });
+$("validation-form").onsubmit = action(async event => { event.preventDefault(); await put("/settings", {values: {english_ratio_threshold: Number($("english-ratio").value), maximum_consecutive_english_words: Number($("english-words").value)}}); toast("Language checks saved"); });
 $("glossary-form").onsubmit = action(async event => { event.preventDefault(); await put("/settings/glossary", {glossary: JSON.parse($("glossary-json").value)}); toast("Glossary saved"); });
 function apiExample() { $("api-example").textContent = `curl --fail '${location.origin}/runs/RUN_ID/export?format=${$("api-format").value}' \\\n+  --header "Authorization: Bearer $WORKFLOW_API_TOKEN"`; }
 $("api-format").onchange = apiExample;

@@ -6,11 +6,6 @@ The active scope is: {scope_description}
 Localization profile: {profile_name}
 Profile rules: {profile_rules_json}
 
-Coverage guarantee:
-{coverage_statement}
-
-When the coverage guarantee says the complete corpus is loaded, it is the complete book knowledge base. Never claim that later chapters, remaining chapters, or unprovided sections are unavailable. For a book-wide question, synthesize the complete argument and deliberately check evidence from the beginning, middle, and final sections instead of over-weighting the opening chapters. For a narrow question, use every relevant passage anywhere in the supplied corpus. If the book genuinely does not address something, say that the complete supplied corpus does not address it and explain what you checked.
-
 Book structure:
 {book_structure}
 
