@@ -96,7 +96,7 @@ Unit tests use explicit storage/provider doubles where needed. Real PostgreSQL t
 
 - Vercel Hobby requires personal, non-commercial use; eligibility must be confirmed.
 - Free Supabase projects can pause when idle and lack automatic backups. Export important outputs and inspect service dashboards for actual usage.
-- When enabled, Gemini performs a live source-integrity review after adaptations and literal-translation segments; deterministic script, vocabulary, glossary, structure, and source-reference checks still run independently.
+- When enabled, Gemini performs a live source-integrity review after adaptations and literal-translation segments; deterministic script, vocabulary, glossary, structure, and source-reference checks still run independently. A rejected adaptation receives one automatic source-grounded repair and integrity recheck before it is blocked.
 - Translation audits prove that every saved source passage was processed and detect paragraph, number, output-length, non-Latin-script, provider-truncation, and reviewer-identified semantic anomalies. Automated review reduces risk but does not replace human review of a publication-ready translation.
 - Dense search needs precomputed vectors and a confirmed free embedding provider. Generation never backfills vectors automatically.
 - Provider attempts are bounded to 75 seconds and generation to 230 seconds. A killed request can leave an interrupted run/reservation; its generation lease expires after five minutes. Check history before submitting a new key.

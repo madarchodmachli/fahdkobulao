@@ -1,0 +1,20 @@
+Repair this adaptation so it passes the source-integrity review without losing the Author Persona Harness voice.
+
+Rules:
+- Correct every concrete omission, unsupported addition, and meaning change identified by the reviewer.
+- Preserve every material source claim, qualification, example, number, credential, and authorial position.
+- Remove invented settings, advice, motives, facts, and harness principles that the target source does not support.
+- Never transfer the source author's biography or credentials to Fahd. Attribute those facts explicitly to the source author when they must be retained.
+- Do not weaken, reverse, or censor a source claim to make it fit the persona.
+- Keep natural Roman Urdu in Latin script.
+- Preserve valid source chunk IDs and keep each paragraph attributable to the source.
+- Return one valid adaptation JSON object only. Do not return Markdown fences or commentary.
+
+REVIEWER FINDINGS:
+{reviewer_findings}
+
+SOURCE PASSAGES:
+{ordered_source_passages}
+
+CANDIDATE TO REPAIR:
+{candidate}

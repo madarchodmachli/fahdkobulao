@@ -69,3 +69,20 @@ def build_language_repair_messages(candidate: GeneratedAdaptation, validation: V
         "Preserve meaning, source IDs, paragraph order, and transformation types. Return JSON only."
     )
     return [{"role": "system", "content": system}, {"role": "user", "content": content}]
+
+
+def build_integrity_repair_messages(
+    candidate: GeneratedAdaptation,
+    reviewer_findings: dict,
+    context: ContextPack,
+) -> list[dict[str, str]]:
+    content = prompt("integrity_repair.txt").format(
+        reviewer_findings=json.dumps(reviewer_findings, ensure_ascii=False, sort_keys=True),
+        ordered_source_passages=render_passages(context),
+        candidate=candidate.model_dump_json(),
+    )
+    system = compose_author_system(
+        "You are the source-integrity repair module. Repair only the reviewer's concrete source-fidelity "
+        "findings while preserving natural Roman Urdu, valid provenance, and the author persona. Return JSON only."
+    )
+    return [{"role": "system", "content": system}, {"role": "user", "content": content}]

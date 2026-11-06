@@ -1,3 +1,4 @@
+from pathlib import Path
 from uuid import UUID
 
 from app.domain.schemas import AdaptationRequest
@@ -11,8 +12,10 @@ from app.services.author_persona import (
 from app.services.prompt_builder import (
     build_adaptation_messages,
     build_format_repair_messages,
+    build_integrity_repair_messages,
     build_language_repair_messages,
 )
+from app.services.generation import parse_generated_adaptation
 
 
 def test_harness_is_versioned_and_contains_voice_and_integrity_contracts() -> None:
@@ -59,3 +62,24 @@ def test_adaptation_and_repairs_receive_harness(context) -> None:
     language_repair = build_language_repair_messages(generated, validation, context)
     assert language_repair[0]["role"] == "system"
     assert "Roman Urdu language-repair module" in language_repair[0]["content"]
+
+    parsed = parse_generated_adaptation(
+        '{"title":"Saaf Baat","paragraphs":[{"text":"Source ka daawa mehfooz hai.",'
+        f'"source_chunk_ids":["{context.source_passages[0].chunk_id}"],'
+        '"transformation_type":"direct_adaptation"}]}'
+    )
+    integrity_repair = build_integrity_repair_messages(
+        parsed,
+        {"omissions": ["A source fact is missing"]},
+        context,
+    )
+    assert integrity_repair[0]["role"] == "system"
+    assert "source-integrity repair module" in integrity_repair[0]["content"]
+    assert "source author's biography" in integrity_repair[1]["content"]
+
+
+def test_failed_run_ui_renders_readable_draft_and_findings() -> None:
+    script = (Path(__file__).resolve().parents[1] / "app/web/app.js").read_text()
+    assert "function readableCandidate" in script
+    assert "What the source-integrity checker found" in script
+    assert "Raw candidate JSON" in script
