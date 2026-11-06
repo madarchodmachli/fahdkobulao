@@ -9,10 +9,9 @@ import json
 import pytest
 
 from app.core.exceptions import ProviderError
-from app.domain.schemas import AdaptationRequest, LLMResult, RunResult, ValidationResult
+from app.domain.schemas import AdaptationRequest, LLMResult, RunResult
 from app.services.generation import generate_validated_candidate, parse_generated_adaptation, run_adaptation
 from app.services.llm_gateway import LLMGateway, generation_parameters
-from app.services.reviewer import ReviewOutcome
 
 
 def roman_candidate(chunk_id: str) -> str:
@@ -147,46 +146,6 @@ async def test_successful_run_retrievable_with_provenance_and_usage(memory_datab
     assert saved["status"] == "completed"
     assert saved["output_text"] == result.output_markdown
     assert saved["metadata_json"]["attempts"][0]["candidate"] == candidate
-
-
-@pytest.mark.asyncio
-async def test_integrity_failure_is_repaired_and_rechecked(memory_database, context, monkeypatch) -> None:
-    chunk_id = context.source_passages[0].chunk_id
-    initial = roman_candidate(chunk_id)
-    repaired = initial.replace(
-        "Aap ka rishta bharosa aur wazahat se behtar ho sakta hai.",
-        "Asal source ka har daawa aur misaal apni jagah mehfooz rakhi gayi hai.",
-    )
-    candidates = iter([initial, repaired])
-    reviews = iter([
-        ValidationResult(passed=False, details={
-            "passed": False,
-            "omissions": ["A material source fact is missing"],
-            "unsupported_additions": [],
-            "meaning_changes": [],
-        }),
-        ValidationResult(passed=True, details={
-            "passed": True,
-            "omissions": [],
-            "unsupported_additions": [],
-            "meaning_changes": [],
-        }),
-    ])
-
-    async def generate(_model, _messages):
-        return LLMResult(text=next(candidates), model="fake", input_tokens=100, output_tokens=50, total_tokens=150)
-
-    async def review(_session, _context, _generated):
-        return ReviewOutcome(validation=next(reviews), usage=LLMResult(text="{}", model="reviewer", total_tokens=20))
-
-    monkeypatch.setattr("app.services.generation.gateway.generate", generate)
-    monkeypatch.setattr("app.services.generation.review_adaptation", review)
-    result = await run_adaptation(memory_database.session(), memory_database.request(), fixed_context=context)
-    assert result.status == "completed"
-    assert "Asal source" in result.output_markdown
-    assert [item["kind"] for item in result.metadata["attempts"]] == [
-        "generation", "integrity_review", "integrity_repair", "integrity_recheck",
-    ]
 
 
 @pytest.mark.asyncio

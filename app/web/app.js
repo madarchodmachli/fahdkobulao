@@ -137,40 +137,14 @@ function payload(prefix) {
   const mode = prefix === "adapt" ? document.querySelector('[name="adapt-mode"]:checked').value : $("compare-mode").value;
   return {target_mode: mode, section_id: mode === "section" ? $(prefix + "-section").value : null, scenario: mode === "scenario" ? $(prefix + "-scenario").value : null, profile_id: $(prefix + "-profile").value, operator_instruction: $(prefix + "-instruction").value || null};
 }
-function readableCandidate(run) {
-  if (!run.candidate_output) return null;
-  try {
-    const draft = JSON.parse(run.candidate_output);
-    if (typeof draft?.title !== "string" || !Array.isArray(draft?.paragraphs)) return null;
-    if (!draft.paragraphs.every(item => typeof item?.text === "string")) return null;
-    return draft;
-  } catch (_error) { return null; }
-}
-function reviewerFindings(run) {
-  const details = run.validation?.reviewer_check?.details || {};
-  return [
-    ["Missing source material", details.omissions],
-    ["Unsupported additions", details.unsupported_additions],
-    ["Meaning changes", details.meaning_changes],
-  ].filter(([, values]) => Array.isArray(values) && values.length);
-}
 function resultView(run) {
   const view = node("article", null, "run-result");
-  const draft = readableCandidate(run), findings = reviewerFindings(run);
   const top = node("div", null, "run-topline"); top.append(node("span", run.model_name || "Adaptation", "tiny-label"), node("span", run.status.replaceAll("_", " "), "badge" + (run.exportable ? "" : " warn")));
-  view.append(top, node("h2", run.title || draft?.title || (run.exportable ? "Your adaptation" : "This run needs attention")));
-  if (run.status === "validation_failed") {
-    view.append(node("p", "A readable draft was produced, but it changed, omitted, or added source material. It is shown below for review and is not approved for export.", "notice"));
-    if (findings.length) {
-      const summary = node("section", null, "validation-summary"); summary.append(node("h3", "What the source-integrity checker found"));
-      findings.forEach(([label, values]) => { const group = node("div"); group.append(node("strong", label)); const list = document.createElement("ul"); values.forEach(value => list.append(node("li", value))); group.append(list); summary.append(group); });
-      view.append(summary);
-    }
-  } else if (run.error) view.append(node("p", run.error.message, "notice"));
+  view.append(top, node("h2", run.title || (run.exportable ? "Your adaptation" : "This run needs attention")));
+  if (run.error) view.append(node("p", run.error.message, "notice"));
   const prose = node("div", null, "run-prose");
   if (run.exportable && run.provenance?.length) run.provenance.forEach(p => prose.append(node("p", p.paragraph_text)));
-  else if (draft) draft.paragraphs.forEach(paragraph => prose.append(node("p", paragraph.text)));
-  else prose.append(node("p", run.output_markdown || "No readable draft was saved."));
+  else prose.append(node("p", run.output_markdown || run.candidate_output || "No output was saved."));
   view.append(prose);
   const usage = run.usage || {};
   view.append(node("p", `${usage.total_tokens ?? "Unknown"} tokens · ${usage.latency_ms == null ? "Unknown duration" : (usage.latency_ms / 1000).toFixed(1) + "s"} · cost ${usage.estimated_cost_usd == null ? "unknown" : "$" + usage.estimated_cost_usd}`, "run-metrics"));
@@ -182,9 +156,7 @@ function resultView(run) {
   }
   const details = node("details", null, "advanced"); details.append(node("summary", "Source references & validation"));
   for (const p of run.provenance || []) details.append(node("p", `Paragraph ${p.paragraph_index + 1}: ${p.source_chunk_ids.join(", ")} · ${p.transformation_type.replaceAll("_", " ")}`, "provenance-item"));
-  details.append(node("pre", JSON.stringify(run.validation || {}, null, 2)));
-  if (run.candidate_output) details.append(node("h3", "Raw candidate JSON"), node("pre", run.candidate_output));
-  details.append(node("p", `Run ID: ${run.run_id}`, "field-hint")); view.append(details);
+  details.append(node("pre", JSON.stringify(run.validation || {}, null, 2)), node("p", `Run ID: ${run.run_id}`, "field-hint")); view.append(details);
   return view;
 }
 for (const prefix of ["adapt", "compare"]) $(prefix + "-form").onsubmit = async event => {

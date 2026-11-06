@@ -38,12 +38,7 @@ from app.services.context_builder import build_context_pack
 from app.services.llm_gateway import gateway, safe_provider_message
 from app.services.localization import get_profile
 from app.services.model_registry import get_model
-from app.services.prompt_builder import (
-    build_adaptation_messages,
-    build_format_repair_messages,
-    build_integrity_repair_messages,
-    build_language_repair_messages,
-)
+from app.services.prompt_builder import build_adaptation_messages, build_format_repair_messages, build_language_repair_messages
 from app.services.provenance import persist_provenance
 from app.services.retrieval import retrieve_scenario, retrieve_section
 from app.services.roman_urdu import validate_generated_adaptation
@@ -172,46 +167,6 @@ async def generate_validated_candidate(
     execution.generated = generated
     execution.validation = validation
     return execution
-
-
-async def repair_integrity_candidate(
-    model,
-    context: ContextPack,
-    generated: GeneratedAdaptation,
-    reviewer_findings: dict,
-    execution: GenerationExecution,
-    llm_gateway=gateway,
-) -> tuple[GeneratedAdaptation | None, ValidationBundle | None]:
-    started = perf_counter()
-    item = {
-        "kind": "integrity_repair",
-        "status": "started",
-        "started_at": datetime.now(UTC).isoformat(),
-        "reviewer_findings": reviewer_findings,
-    }
-    execution.attempts.append(item)
-    try:
-        response = await llm_gateway.generate(
-            model,
-            build_integrity_repair_messages(generated, reviewer_findings, context),
-        )
-    except Exception as exc:
-        item.update(
-            status="failed",
-            error_type=getattr(exc, "error_type", "application_error"),
-            error_message=safe_provider_message(exc),
-            latency_ms=int((perf_counter() - started) * 1000),
-        )
-        return None, None
-    item.update(response.model_dump(mode="json", include=set(USAGE_FIELDS) | {"model"}))
-    item.update(status="succeeded", candidate=response.text, latency_ms=int((perf_counter() - started) * 1000))
-    try:
-        repaired = parse_generated_adaptation(response.text)
-    except StructuredOutputError:
-        item["parse_error"] = "Integrity repair did not return valid adaptation JSON"
-        return None, None
-    validation = validate_generated_adaptation(repaired, context)
-    return repaired, validation
 
 
 async def assemble_context(session: AsyncSession, request: AdaptationRequest) -> ContextPack:
@@ -369,42 +324,6 @@ async def run_adaptation(
                     else:
                         review_attempt["error_message"] = review.validation.details.get("error", "Integrity review failed")
                     execution.attempts.append(review_attempt)
-                    concrete_issues = any(
-                        review.validation.details.get(name)
-                        for name in ("omissions", "unsupported_additions", "meaning_changes")
-                    )
-                    if not review.validation.passed and review.usage is not None and concrete_issues:
-                        repaired, repaired_validation = await repair_integrity_candidate(
-                            model,
-                            context,
-                            generated,
-                            review.validation.details,
-                            execution,
-                        )
-                        if repaired is not None and repaired_validation is not None:
-                            generated = repaired
-                            validation = repaired_validation
-                            execution.generated = repaired
-                            execution.validation = repaired_validation
-                            if validation.passed:
-                                recheck = await review_adaptation(session, context, repaired)
-                                if recheck.validation is not None:
-                                    validation.reviewer_check = recheck.validation
-                                    validation.passed = validation.passed and recheck.validation.passed
-                                    recheck_attempt = {
-                                        "kind": "integrity_recheck",
-                                        "status": "succeeded" if recheck.usage is not None else "failed",
-                                    }
-                                    if recheck.usage is not None:
-                                        recheck_attempt.update(recheck.usage.model_dump(
-                                            mode="json", include=set(USAGE_FIELDS) | {"model"},
-                                        ))
-                                    else:
-                                        recheck_attempt["error_message"] = recheck.validation.details.get(
-                                            "error", "Integrity recheck failed"
-                                        )
-                                    execution.attempts.append(recheck_attempt)
-                        await persist_progress(execution)
             _apply_execution(run, execution)
             run.validation_details = validation.model_dump(mode="json")
             run.script_check_passed = validation.script_check.passed
@@ -421,11 +340,7 @@ async def run_adaptation(
             else:
                 run.status = "validation_failed"
                 run.error_type = "validation_error"
-                run.error_message = (
-                    "Draft did not pass the source-integrity review. See the specific findings below."
-                    if validation.reviewer_check is not None and not validation.reviewer_check.passed
-                    else "Generated output did not pass required Roman Urdu validation"
-                )
+                run.error_message = "Generated output did not pass required Roman Urdu validation"
             run.completed_at = datetime.now(UTC)
             run.latency_ms = int((perf_counter() - started) * 1000)
             await session.commit()

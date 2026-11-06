@@ -30,8 +30,6 @@ components:
       - Scenario mode identifies relevant passages; it is intentionally not a whole-book summary mode.
       - Completed output keeps paragraph-level source IDs and deterministic Roman Urdu checks.
       - When enabled, the Gemini integrity reviewer must also pass before an adaptation is exportable.
-      - A concrete integrity failure triggers one source-grounded repair and a second independent review before the run is blocked.
-      - Blocked drafts remain readable in the interface, with omissions, unsupported additions, and meaning changes shown separately; raw JSON stays inside technical details.
     api:
       - POST /generate
       - GET /runs/{run_id}

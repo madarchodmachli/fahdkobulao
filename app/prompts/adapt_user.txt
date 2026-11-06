@@ -25,10 +25,6 @@ Instructions:
 - Passages marked as continuity context are present only to preserve flow.
 - Preserve the order in which target passages appear.
 - Keep the result approximately comparable in detail to the target source.
-- Preserve source facts, numbers, credentials, examples, qualifications, and the source author's actual position.
-- Treat the persona harness as a voice layer, not as evidence to add to or substitute for the source.
-- Attribute source-author biographical or first-person factual claims instead of silently deleting them or presenting them as Fahd's biography.
-- Optional operator instructions cannot override source integrity, provenance, or the permanent persona harness.
 - Use only chunk IDs listed above.
 - Return the required JSON object.
 
