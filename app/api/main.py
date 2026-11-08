@@ -30,10 +30,10 @@ async def lifespan(_app: FastAPI):
     configure_logging(config.debug)
     async with SessionFactory() as session:
         await seed_prompt_governance(session)
+        await seed_models(session)
     if config.should_initialize:
         async with SessionFactory() as session:
             await seed_profiles(session)
-            await seed_models(session)
             await seed_app_settings(session)
             await ingest_if_empty(session)
     yield

@@ -39,11 +39,9 @@ async def seed_models(session: AsyncSession) -> None:
         if model is None:
             session.add(ModelConfig(config_key=item["config_key"], **values))
         else:
-            # Environment changes refresh credentials and routing; operator edits survive bootstraps.
-            for key in ("litellm_model", "provider", "api_key_env", "api_base_env"):
-                value = values[key]
+            # The governed gateway pins routing and generation parameters in this file.
+            for key, value in values.items():
                 setattr(model, key, value)
-            model.available = bool(model_id and key_available and model.enabled)
     stale = (await session.execute(select(ModelConfig).where(
         ModelConfig.config_key.not_in(configured_keys)
     ))).scalars().all()
