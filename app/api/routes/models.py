@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_session
 from app.db.models import ModelConfig
 from app.domain.schemas import ModelResult, ModelUpdate
-from app.services.llm_gateway import gateway
 from app.services.model_registry import get_model
 from app.services.model_registry import seed_models
+from app.services.model_registry import resolve_credentials
 
 router = APIRouter(prefix="/models", tags=["models"])
 
@@ -38,7 +38,11 @@ async def test_model(model_id: UUID, session: AsyncSession = Depends(get_session
     model = await get_model(session, model_id, require_available=False)
     if not model.litellm_model:
         return {"available": False, "latency_ms": 0, "error": "Model ID is not configured"}
-    result = await gateway.test_connection(model)
+    try:
+        resolve_credentials(model)
+        result = {"available": True, "latency_ms": 0, "error": None}
+    except ValueError as exc:
+        result = {"available": False, "latency_ms": 0, "error": str(exc)}
     model.available = result["available"]
     model.last_tested_at = datetime.now(UTC)
     model.last_test_error = result["error"]

@@ -7,7 +7,7 @@ This application is one private workspace for one owner. Vercel runs the website
 - **Vercel Hobby:** personal, non-commercial use only. A business or commercial workflow needs a different eligible plan or host. Hobby limits can suspend a feature until the allowance resets; this setup does not enable paid upgrades. See [Vercel Hobby](https://vercel.com/docs/plans/hobby).
 - **Supabase Free:** currently includes a 500 MB database, 5 GB egress, and two active projects. Free projects pause after one week of inactivity, so an idle application may require resuming its database in the dashboard. Automatic database backups are not included; download important adaptations regularly. See [Supabase pricing](https://supabase.com/pricing).
 - **Model providers:** hosting allowances do not include LLM tokens. Keep generation disabled until a provider key is configured with a provider-side quota or hard spending limit. A free model allowance depends on the provider and can change. Local cost estimates cannot enforce the provider's billing policy.
-- There are no scheduled keep-alive requests, paid database branches, image services, or external analytics. Reusing saved adaptations avoids unnecessary generation. Keep embeddings disabled unless needed; the integrity reviewer adds one Gemini call per reviewed result and can be switched off in Settings.
+- There are no scheduled keep-alive requests, paid database branches, image services, or external analytics. Reusing saved adaptations avoids unnecessary generation. Keep embeddings disabled unless needed.
 
 ## Runtime design
 
@@ -59,12 +59,10 @@ Use the generated `*.vercel.app` address; a custom domain is optional. Keep Flui
 | `OWNER_PASSWORD_HASH` | Generate locally with `python -m scripts.create_owner_credentials`. Not a plaintext password. |
 | `SESSION_SECRET` / `WORKFLOW_API_TOKEN` | Distinct generated secrets, at least 32 characters each. |
 | `WORKFLOW_WRITES_ENABLED` | `false` unless API-triggered generation is deliberately needed. |
-| `FREE_ONLY_MODE` | `true`; verify provider allowance and declare model parameters accordingly. |
+| `FREE_ONLY_MODE` | `false`; the pinned production model is paid. Enforce budgets at the provider account. |
 | `DAILY_GENERATION_LIMIT` / `MAX_OUTPUT_TOKENS` | Defaults `20` / `5000`; lower if desired. |
 | `ENABLE_DENSE_RETRIEVAL` / `DEBUG` | `false` / `false` |
-| `PRIMARY_LITELLM_MODEL` / `PRIMARY_LLM_API_KEY` | Adaptation and literal-translation model and secret key. |
-| `SECONDARY_LITELLM_MODEL` / `SECONDARY_LLM_API_KEY` | Book-chat model and secret key. |
-| `REVIEWER_LITELLM_MODEL` / `REVIEWER_LLM_API_KEY` | Gemini integrity-review model and secret key. |
+| `PRIMARY_LITELLM_MODEL` / `PRIMARY_LLM_API_KEY` | The one pinned model and server-only secret used by every governed AI tool. |
 
 The trusted migration machine additionally needs `SYNC_DATABASE_URL` using `postgresql+psycopg` and the actual session pooler port 5432. Use `sslmode=verify-full` with the Supabase CA certificate when available. This URL is not needed in the deployed runtime. Seed model routing using the same provider configuration as production. Leave source-path variables unset in Vercel so packaged assets resolve correctly.
 

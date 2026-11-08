@@ -28,7 +28,6 @@ class Settings(BaseSettings):
     glossary_path: str = Field(default_factory=lambda: _local("data/config/roman_urdu_glossary.yaml"))
     roman_urdu_lexicon_path: str = Field(default_factory=lambda: _local("data/config/roman_urdu_lexicon.txt"))
     models_config_path: str = Field(default_factory=lambda: _local("models.yaml"))
-    prompt_version: str = "mvp-v1"
     debug: bool = False
     app_timezone: str = "UTC"
     enable_dense_retrieval: bool = False
@@ -48,7 +47,7 @@ class Settings(BaseSettings):
     db_ssl: bool = False
     db_ssl_mode: Literal["require", "verify-full"] = "verify-full"
     db_ssl_root_cert: str | None = Field(default_factory=lambda: _local("app/certs/supabase-ca-2021.crt"))
-    free_only_mode: bool = True
+    free_only_mode: bool = False
     embedding_free_tier: bool = False
     max_output_tokens: int = Field(default=5000, ge=256, le=12000)
     daily_generation_limit: int = Field(default=20, ge=0, le=200)

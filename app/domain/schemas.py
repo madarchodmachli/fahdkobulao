@@ -176,6 +176,7 @@ class RunResult(BaseModel):
     provenance: list[ProvenanceResult] = Field(default_factory=list)
     error: dict[str, Any] | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    ai_run_id: UUID | None = None
 
 
 class CompareResult(BaseModel):
@@ -235,6 +236,88 @@ class LLMResult(BaseModel):
     raw_response: dict[str, Any] | None = None
 
 
+class SystemPromptResult(BaseModel):
+    text: str
+    baseVersion: int
+    baseSha256: str
+    addendumVersion: int | None = None
+    addendumSha256: str | None = None
+    assembledSha256: str
+
+
+class PromptBaseResult(BaseModel):
+    content: str
+    version: int
+    sha256: str
+    verified: bool
+
+
+class PromptAddendumVersionResult(OrmModel):
+    version: int
+    content: str
+    sha256: str
+    created_at: datetime
+    created_by: str
+    note: str
+    is_active: bool
+
+
+class PromptAddendumResult(BaseModel):
+    active: PromptAddendumVersionResult
+    draft: PromptAddendumVersionResult | None = None
+    history: list[PromptAddendumVersionResult] = Field(default_factory=list)
+
+
+class PromptDraftRequest(BaseModel):
+    content: str = Field(max_length=100_000)
+    note: str = Field(default="", max_length=1000)
+
+
+class PromptPublishRequest(PromptDraftRequest):
+    expectedActiveVersion: int
+
+
+class PromptRollbackRequest(BaseModel):
+    toVersion: int = Field(ge=1)
+
+
+class AIRunRequest(BaseModel):
+    mode: Literal["adapt_chapter", "analyze", "discuss"]
+    chapter_number: int | None = None
+    source_text: str | None = None
+    draft_text: str | None = None
+    request: str | None = None
+
+
+class AIRunExecution(BaseModel):
+    run_id: UUID
+    text: str
+    status: str
+    finish_reason: str | None = None
+    validation: dict[str, Any] = Field(default_factory=dict)
+    usage: UsageMetrics = Field(default_factory=UsageMetrics)
+
+
+class AIRunAuditResult(OrmModel):
+    id: UUID
+    created_at: datetime
+    mode: str
+    chapter_number: int | None = None
+    model: str
+    params_json: dict[str, Any]
+    base_version: int
+    base_sha256: str
+    addendum_version: int | None = None
+    addendum_sha256: str | None = None
+    assembled_prompt_sha256: str
+    assembled_prompt_text: str
+    input_text: str
+    output_text: str | None = None
+    finish_reason: str | None = None
+    validation_json: dict[str, Any] = Field(default_factory=dict)
+    status: str
+
+
 class PassageResult(BaseModel):
     chunk_id: str
     section_id: str
@@ -277,6 +360,7 @@ class TranslationSegmentResult(BaseModel):
     length_ratio: float | None = None
     loss_flags: list[str] = Field(default_factory=list)
     error_message: str | None = None
+    ai_run_id: UUID | None = None
 
 
 class TranslationJobResult(BaseModel):
@@ -303,6 +387,7 @@ class TranslationJobResult(BaseModel):
     updated_at: datetime
     completed_at: datetime | None = None
     next_segment: TranslationSegmentResult | None = None
+    prompt_run_id: UUID | None = None
 
 
 class ChatThreadCreate(BaseModel):
@@ -337,6 +422,7 @@ class ChatMessageResult(BaseModel):
     context_complete: bool = False
     created_at: datetime
     usage: UsageMetrics = Field(default_factory=UsageMetrics)
+    ai_run_id: UUID | None = None
 
 
 class ChatThreadResult(BaseModel):

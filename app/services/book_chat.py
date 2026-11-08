@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -9,10 +8,9 @@ from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChatMessage, ChatThread, Chunk, LocalizationProfile
-from app.domain.schemas import ChatMessageCreate, ChatMessageResult, ChatThreadCreate, ChatThreadResult, UsageMetrics
-from app.services.author_harness import compose_harness_system, load_author_harness
-from app.services.llm_gateway import gateway, safe_provider_message
-from app.services.prompt_builder import prompt
+from app.domain.schemas import AIRunRequest, ChatMessageCreate, ChatMessageResult, ChatThreadCreate, ChatThreadResult, UsageMetrics
+from app.services.ai_gateway import runAI
+from app.services.llm_gateway import safe_provider_message
 from app.services.translations import _ready_model, enforce_generation_quota
 
 FULL_BOOK_CONTEXT_TOKEN_LIMIT = 900_000
@@ -39,6 +37,7 @@ def _message(
         created_at=row.created_at,
         usage=UsageMetrics(input_tokens=row.input_tokens, output_tokens=row.output_tokens,
                            total_tokens=row.total_tokens, estimated_cost_usd=row.estimated_cost_usd),
+        ai_run_id=getattr(row, "ai_run_id", None),
     )
 
 
@@ -75,13 +74,13 @@ async def list_threads(session: AsyncSession) -> list[ChatThreadResult]:
 
 
 async def create_thread(session: AsyncSession, request: ChatThreadCreate) -> ChatThreadResult:
-    await _ready_model(session, request.model_config_id)
+    model = await _ready_model(session, request.model_config_id)
     profile = await session.get(LocalizationProfile, request.profile_id)
     if profile is None or not profile.enabled:
         raise HTTPException(422, "Select an enabled localization profile")
     if request.section_id and not await session.scalar(select(Chunk.id).where(Chunk.section_id == request.section_id).limit(1)):
         raise HTTPException(422, "Select an existing source section")
-    row = ChatThread(**request.model_dump())
+    row = ChatThread(**request.model_dump(exclude={"model_config_id"}), model_config_id=model.id)
     session.add(row)
     await session.commit()
     return await load_thread(session, row.id)
@@ -111,10 +110,8 @@ async def send_message(session: AsyncSession, thread_id: UUID, request: ChatMess
     thread = await session.get(ChatThread, thread_id)
     if thread is None:
         raise HTTPException(404, "Chat thread not found")
-    model = await _ready_model(session, thread.model_config_id)
+    await _ready_model(session, thread.model_config_id)
     await enforce_generation_quota(session)
-    profile = await session.get(LocalizationProfile, thread.profile_id)
-    harness = await load_author_harness(session)
     user = ChatMessage(thread_id=thread.id, role="user", content=request.content.strip(), status="completed", source_chunk_ids=[])
     session.add(user)
     await session.flush()
@@ -125,42 +122,23 @@ async def send_message(session: AsyncSession, thread_id: UUID, request: ChatMess
     assistant_id = assistant.id
 
     sources = await _passages(session, thread, request.content)
-    sections = (await session.execute(select(
-        Chunk.section_order, Chunk.display_title,
-    ).distinct().order_by(Chunk.section_order))).all()
-    structure = "\n".join(f"{order:02d}. {title}" for order, title in sections)
-    rendered = "\n\n".join(
-        f"[CHUNK ID: {row.id}]\n[SECTION: {row.display_title or row.section_title}]\n<TEXT>\n{row.text}\n</TEXT>"
-        for row in sources
-    )
+    rendered = "\n\n".join(row.text for row in sources)
     source_sections = {row.section_id for row in sources}
-    coverage_statement = (
-        f"COMPLETE CORPUS LOADED: all {len(sources)} passages across "
-        f"{len(source_sections)} sections are supplied below in canonical reading order."
-        if thread.scope == "whole_book"
-        else f"COMPLETE SECTION LOADED: all {len(sources)} passages in the selected section are supplied below."
-    )
-    history = list((await session.execute(select(ChatMessage).where(
-        ChatMessage.thread_id == thread.id, ChatMessage.id != assistant.id,
-    ).order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(10))).scalars().all())
-    history.reverse()
-    module_system = prompt("chat_system.txt").format(
-        scope_description=(f"chapter/section: {sources[0].display_title or sources[0].section_title}" if thread.scope == "section" and sources else "the complete book"),
-        profile_name=profile.name, profile_rules_json=json.dumps(profile.rules, ensure_ascii=False, sort_keys=True),
-        book_structure=structure, source_passages=rendered, coverage_statement=coverage_statement,
-    )
-    system = compose_harness_system("book_chat", module_system, harness)
-    messages = [{"role": "system", "content": system}]
-    messages.extend({"role": row.role, "content": row.content} for row in history if row.content)
     try:
-        result = await gateway.generate(model, messages)
-        assistant.content = result.text.strip()
-        assistant.status = "completed"
+        execution = await runAI(session, AIRunRequest(
+            mode="discuss",
+            source_text=rendered,
+            request=request.content.strip(),
+        ))
+        assistant.ai_run_id = execution.run_id
+        assistant.content = execution.text.strip()
+        assistant.status = execution.status
         assistant.source_chunk_ids = [row.id for row in sources]
-        assistant.input_tokens = result.input_tokens
-        assistant.output_tokens = result.output_tokens
-        assistant.total_tokens = result.total_tokens
-        assistant.estimated_cost_usd = result.estimated_cost_usd
+        assistant.input_tokens = execution.usage.input_tokens
+        assistant.output_tokens = execution.usage.output_tokens
+        assistant.total_tokens = execution.usage.total_tokens
+        assistant.estimated_cost_usd = execution.usage.estimated_cost_usd
+        assistant.error_message = None if execution.status == "completed" else "AI run did not complete"
         await session.commit()
     except Exception as exc:
         await session.rollback()

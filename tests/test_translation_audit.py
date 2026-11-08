@@ -1,7 +1,4 @@
-from decimal import Decimal
-from types import SimpleNamespace
-
-from app.services.translations import _combined_usage, audit_translation
+from app.services.translations import audit_translation
 
 
 def test_translation_audit_accepts_complete_structural_translation():
@@ -23,16 +20,3 @@ def test_translation_audit_flags_omission_and_provider_truncation():
 def test_translation_audit_flags_urdu_script():
     flags, _details = audit_translation("Keep this text.", "یہ متن رکھیں۔")
     assert "non_latin_script" in flags
-
-
-def test_translation_usage_includes_integrity_reviewer():
-    generator = SimpleNamespace(total_tokens=120, estimated_cost_usd=Decimal("0.002"))
-    reviewer = SimpleNamespace(total_tokens=30, estimated_cost_usd=Decimal("0.0002"))
-    assert _combined_usage(generator, reviewer, "total_tokens", review_attempted=True) == 150
-    assert _combined_usage(generator, reviewer, "estimated_cost_usd", review_attempted=True) == Decimal("0.0022")
-
-
-def test_translation_usage_is_unknown_when_enabled_reviewer_usage_is_missing():
-    generator = SimpleNamespace(total_tokens=120)
-    assert _combined_usage(generator, None, "total_tokens", review_attempted=True) is None
-    assert _combined_usage(generator, None, "total_tokens", review_attempted=False) == 120

@@ -1,16 +1,16 @@
 # Roman Urdu Studio
 
-A private, single-owner website for reading and adapting the supplied Talking to Men corpus, translating the complete book into Roman Urdu with a passage-level coverage audit, and discussing the book through a source-grounded chat API. An owner-editable Author Harness controls personal context, audience, voice, and module-specific instructions from the website.
+A private, single-owner website for reading and adapting the supplied Talking to Men corpus, translating the complete book into Roman Urdu with a passage-level coverage audit, and discussing the book through a source-grounded chat API. Every AI call is governed by one verified Localization Harness plus a versioned owner addendum. See [prompt governance](docs/prompt-governance.md).
 
 ## Status
 
-The application is deployed at `https://fahdkobulao.vercel.app` and its immutable 108-passage corpus is stored in Supabase. The model stack uses GPT for generation, Claude for book chat, and Gemini as an independent source-integrity reviewer.
+The application is deployed at `https://fahdkobulao.vercel.app` and its immutable 108-passage corpus is stored in Supabase. One pinned model configuration serves translation, adaptation, analysis, and discussion through a single audited gateway.
 
 ## Architecture
 
 - FastAPI serves a responsive HTML/CSS/JavaScript website at `/` and the protected API.
-- PostgreSQL/pgvector stores the immutable 108 chunks, 31 sections, 27 chapters, profiles, the Author Harness, glossary edits, adaptation runs, one-to-one translation segments, audit data, chat threads, and usage.
-- LiteLLM provides bounded generation, chat, comparison, and a separate Gemini integrity-review pass. Provider keys remain server-side.
+- PostgreSQL/pgvector stores the immutable 108 chunks, 31 sections, 27 chapters, prompt versions, exact prompt snapshots, one-to-one translation segments, AI run audits, chat threads, and usage.
+- LiteLLM is called only by `runAI()`. Model credentials remain server-side, while deterministic validators perform adaptation checks without extra model calls.
 - One owner password and signed HttpOnly session protect the website; a separate workflow token is read-only by default.
 - Vercel configuration excludes raw source, local secrets, and the legacy Streamlit UI. Cloud cold starts do not migrate or ingest data.
 
@@ -34,29 +34,29 @@ Edit the ignored `.env`: set actual database URLs and the three generated owner-
 .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [the website](http://localhost:8000), sign in, and use Adapt, Library, Translate book, Book chat, Author harness, Compare models, Usage, or Settings & API. Documentation is at [the authenticated API reference](http://localhost:8000/docs).
+Open [the website](http://localhost:8000), sign in, and use Adapt, Library, Translate book, Book chat, Instructions, Usage, or Settings & API. Documentation is at [the authenticated API reference](http://localhost:8000/docs).
 
-## Author Harness and source scope
+## Governed instructions and source scope
 
-Open **Author harness** to edit shared personal context, audience context, and brand voice, plus separate purposes and instructions for literal translation, adaptation, and book chat. These settings are saved in the existing protected `app_settings` store; provider keys and fixed integrity rules are not exposed to the browser.
+Every AI call uses the exact Localization Harness in `prompts/harness/base.md`. Open **Instructions** to inspect its verified hash and manage one versioned owner addendum. The base is read-only; publishing or rolling back an addendum creates a new immutable version. Every output stores the full prompt, hashes, input, model parameters, validation, and output used for that run.
 
-- **Translate book** processes all 108 passages individually in canonical order. The live job manager refreshes progress automatically, permits pause/resume, allows model or cultural-profile edits for unstarted passages, and supports cancellation followed by permanent deletion. Only one pending, running, or paused job may exist for the book; both database constraints and application checks prevent duplicates and concurrent passage claims. Every future passage call uses the saved literal-translation harness, and the downloadable coverage report records structural or reviewer-detected loss signals.
-- **Adapt** uses every passage in the selected section and no passages from adjacent chapters. Its harness requires direct translation as the foundation before restrained diaspora localization.
-- **Book chat** loads all 108 passages for whole-book conversations or every passage in the selected section for section conversations. Each answer exposes a complete/partial context indicator and its supplied source passage IDs. The book-chat harness can guide explanations, idea development, hooks, outlines, and scripts while keeping source claims distinct from new synthesis.
+- **Translate book** processes all 108 passages individually in canonical order. The live job manager refreshes progress automatically, permits pause/resume, allows edits for unstarted passages, and supports cancellation followed by permanent deletion. Only one active job may exist for the book; database and application checks prevent duplicates and concurrent passage claims. The downloadable coverage report records deterministic loss signals.
+- **Adapt** sends only the selected section's source passages and the owner's request.
+- **Book chat** sends the complete book or selected section as source text for each answer. It does not silently inject earlier messages, summaries, profiles, or hidden instructions.
 
-The non-negotiable source-integrity rules remain fixed in code and are shown read-only beside the editable instructions. Harness changes affect future model calls; saved outputs are not silently rewritten.
+If the base file, stored content, or approved hash differs, all AI calls fail explicitly. Harness changes affect only future calls; in-flight and saved runs keep their original prompt snapshot.
 
 Docker remains an optional local path: configure `.env`, then `docker compose up --build`. The new website is port 8000. The legacy Streamlit client does not participate in the browser session; do not expose it publicly or disable API authentication to deploy it.
 
 ## Model configuration
 
-Set `PRIMARY_LITELLM_MODEL` and `PRIMARY_LLM_API_KEY` for generation, `SECONDARY_*` for book chat, and `REVIEWER_*` for the independent Gemini integrity reviewer. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in each provider dashboard.
+Set `PRIMARY_LITELLM_MODEL` and `PRIMARY_LLM_API_KEY` for the single pinned governed model. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in the provider dashboard.
 
 Existing model parameters intentionally survive reseeding; update them via authenticated `PUT /models/{id}`. Rerun `scripts.seed` to refresh environment-backed routing.
 
-On Vercel, add the provider variables, redeploy, then open **Settings & API → Sync environment** and use **Test** for each connection. Under **Language & integrity checks**, the Gemini reviewer can be enabled or disabled. When enabled, successful adaptations and each translated passage receive a second, independent audit call.
+On Vercel, add the provider variables, redeploy, then open **Settings & API → Sync environment** and use **Test** for the pinned connection.
 
-The app applies a daily model-call limit and bounds output tokens. Complete-book translation processes one saved source passage at a time and resumes without repeating completed work. A reviewer-enabled result uses one additional model call. There are no scheduled keep-alives.
+The app applies a daily model-call limit and bounds output tokens. Complete-book translation processes one saved source passage at a time and resumes without repeating completed work. There are no scheduled keep-alives.
 
 ## API and exports
 
@@ -101,8 +101,8 @@ Unit tests use explicit storage/provider doubles where needed. Real PostgreSQL t
 
 - Vercel Hobby requires personal, non-commercial use; eligibility must be confirmed.
 - Free Supabase projects can pause when idle and lack automatic backups. Export important outputs and inspect service dashboards for actual usage.
-- Deterministic script, vocabulary, glossary, structure, and source-reference checks run before the optional live Gemini integrity review. The reviewer fails closed when it is enabled but unavailable or returns malformed results.
-- Translation audits prove that every saved source passage was processed and detect paragraph, number, output-length, non-Latin-script, provider-truncation, and reviewer-identified semantic anomalies. No automated check can guarantee perfect semantic equivalence; flagged passages should be reviewed or retried.
+- Deterministic script, section-contract, duplication, word-ratio, pronoun-mixing, number, name, credential, and truncation checks are stored with each adaptation run.
+- Translation audits prove that every saved source passage was processed and detect paragraph, number, output-length, non-Latin-script, and provider-truncation anomalies. No automated check can guarantee perfect semantic equivalence; flagged passages should be reviewed or retried.
 - Dense search needs precomputed vectors and a confirmed free embedding provider. Generation never backfills vectors automatically.
 - Provider attempts are bounded to 75 seconds and generation to 230 seconds. A killed request can leave an interrupted run/reservation; its generation lease expires after five minutes. Check history before submitting a new key.
 - Null provider usage is unknown, not zero. Local estimates cannot guarantee free billing.

@@ -19,6 +19,7 @@ def environment_value(name: str) -> str:
 
 async def seed_models(session: AsyncSession) -> None:
     source = load_yaml(get_settings().models_config_path)
+    configured_keys = {item["config_key"] for item in source.get("models", [])}
     for item in source.get("models", []):
         model_id = environment_value(item["litellm_model_env"])
         key_available = bool(environment_value(item["api_key_env"]))
@@ -43,6 +44,12 @@ async def seed_models(session: AsyncSession) -> None:
                 value = values[key]
                 setattr(model, key, value)
             model.available = bool(model_id and key_available and model.enabled)
+    stale = (await session.execute(select(ModelConfig).where(
+        ModelConfig.config_key.not_in(configured_keys)
+    ))).scalars().all()
+    for model in stale:
+        model.enabled = False
+        model.available = False
     await session.commit()
 
 

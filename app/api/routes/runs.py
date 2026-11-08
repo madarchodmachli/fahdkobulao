@@ -5,8 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_session
-from app.db.repositories import list_runs
-from app.domain.schemas import RunResult
+from sqlalchemy import select
+
+from app.db.models import AIRun
+from app.domain.schemas import AIRunAuditResult
 from app.services.generation import load_run_result
 from fastapi.responses import Response, ORJSONResponse
 
@@ -31,40 +33,26 @@ async def export_run(run_id: UUID, format: Literal["markdown", "json", "text"] =
     return Response(output, media_type="text/markdown" if format == "markdown" else "text/plain", headers=headers)
 
 
-@router.get("")
+@router.get("", response_model=list[AIRunAuditResult])
 async def runs(
     status: str | None = None,
-    model_config_id: UUID | None = None,
-    profile_id: str | None = None,
-    comparison_group_id: UUID | None = None,
+    mode: str | None = None,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     session: AsyncSession = Depends(get_session),
-) -> list[dict]:
-    rows = await list_runs(
-        session,
-        status=status,
-        model_config_id=model_config_id,
-        profile_id=profile_id,
-        comparison_group_id=comparison_group_id,
-        limit=limit,
-        offset=offset,
-    )
-    return [
-        {
-            "run_id": str(row.id), "comparison_group_id": str(row.comparison_group_id) if row.comparison_group_id else None,
-            "status": row.status, "model_config_id": str(row.model_config_id) if row.model_config_id else None,
-            "profile_id": row.profile_id, "target_mode": row.target_mode, "target_section_id": row.target_section_id,
-            "started_at": row.started_at, "completed_at": row.completed_at, "latency_ms": row.latency_ms,
-            "total_tokens": row.total_tokens, "estimated_cost_usd": row.estimated_cost_usd,
-        }
-        for row in rows
-    ]
+) -> list[AIRunAuditResult]:
+    query = select(AIRun).order_by(AIRun.created_at.desc(), AIRun.id.desc()).limit(limit).offset(offset)
+    if status:
+        query = query.where(AIRun.status == status)
+    if mode:
+        query = query.where(AIRun.mode == mode)
+    rows = (await session.execute(query)).scalars().all()
+    return [AIRunAuditResult.model_validate(row) for row in rows]
 
 
-@router.get("/{run_id}", response_model=RunResult)
-async def run_detail(run_id: UUID, session: AsyncSession = Depends(get_session)) -> RunResult:
-    try:
-        return await load_run_result(session, run_id)
-    except ValueError as exc:
-        raise HTTPException(404, str(exc)) from exc
+@router.get("/{run_id}", response_model=AIRunAuditResult)
+async def run_detail(run_id: UUID, session: AsyncSession = Depends(get_session)) -> AIRunAuditResult:
+    row = await session.get(AIRun, run_id)
+    if row is None:
+        raise HTTPException(404, "AI run not found")
+    return AIRunAuditResult.model_validate(row)

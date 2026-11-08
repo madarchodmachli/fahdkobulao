@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -12,12 +11,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.db.models import Chunk, LocalizationProfile, ModelConfig, Run, TranslationJob, TranslationSegment, ChatMessage
-from app.domain.schemas import TranslationCreate, TranslationJobResult, TranslationJobUpdate, TranslationSegmentResult
-from app.services.author_harness import compose_harness_system, harness_manifest, load_author_harness
-from app.services.llm_gateway import gateway, generation_parameters, safe_provider_message
-from app.services.prompt_builder import prompt
-from app.services.reviewer import review_translation
+from app.db.models import AIRun, Chunk, LocalizationProfile, ModelConfig, Run, TranslationJob, TranslationSegment, ChatMessage
+from app.domain.schemas import AIRunRequest, TranslationCreate, TranslationJobResult, TranslationJobUpdate, TranslationSegmentResult
+from app.services.ai_config import PINNED_MODEL_CONFIG_KEY
+from app.services.ai_gateway import runAI
+from app.services.llm_gateway import generation_parameters, safe_provider_message
+from app.services.output_validation import adapted_text
 
 WORD = re.compile(r"\S+")
 NUMBER = re.compile(r"\b\d+(?:[.,]\d+)*\b")
@@ -65,22 +64,12 @@ def audit_translation(source: str, translated: str, finish_reason: str | None = 
     return flags, details
 
 
-def _combined_usage(primary, reviewer, field: str, *, review_attempted: bool):
-    primary_value = getattr(primary, field)
-    if not review_attempted:
-        return primary_value
-    if reviewer is None:
-        return None
-    reviewer_value = getattr(reviewer, field)
-    if primary_value is None or reviewer_value is None:
-        return None
-    return primary_value + reviewer_value
-
-
-async def _ready_model(session: AsyncSession, model_id: UUID) -> ModelConfig:
-    model = await session.get(ModelConfig, model_id)
+async def _ready_model(session: AsyncSession, model_id: UUID | None = None) -> ModelConfig:
+    model = (await session.execute(select(ModelConfig).where(
+        ModelConfig.config_key == PINNED_MODEL_CONFIG_KEY
+    ))).scalar_one_or_none()
     if model is None or not model.enabled or not model.available or model.role != "generator":
-        raise HTTPException(422, "Select an available generation model")
+        raise HTTPException(422, "The pinned generation model is unavailable")
     try:
         generation_parameters(model.parameters, model.litellm_model)
     except (ValueError, TypeError):
@@ -109,6 +98,7 @@ def _segment_result(row: TranslationSegment) -> TranslationSegmentResult:
         source_words=row.source_words, source_characters=row.source_characters,
         translated_words=row.translated_words, translated_characters=row.translated_characters,
         length_ratio=ratio, loss_flags=list(row.loss_flags or []), error_message=row.error_message,
+        ai_run_id=row.ai_run_id,
     )
 
 
@@ -148,6 +138,10 @@ async def load_translation_job(
             ),
         )) or 1
     finished = int(row.completed) + int(row.flagged)
+    prompt_run_id = await session.scalar(select(TranslationSegment.ai_run_id).where(
+        TranslationSegment.job_id == job_id,
+        TranslationSegment.ai_run_id.is_not(None),
+    ).order_by(TranslationSegment.completed_at.desc().nullslast()).limit(1))
     coverage = (int(row.covered_chars) / job.source_characters * 100) if job.source_characters else 0.0
     if finished == job.total_segments and job.status != "cancelled":
         final_status = "review_required" if row.flagged else "completed"
@@ -169,11 +163,12 @@ async def load_translation_job(
             _segment_result(next_row).model_copy(update={"segment_number": int(segment_number)})
             if next_row else None
         ),
+        prompt_run_id=prompt_run_id,
     )
 
 
 async def create_translation_job(session: AsyncSession, request: TranslationCreate) -> TranslationJobResult:
-    await _ready_model(session, request.model_config_id)
+    model = await _ready_model(session, request.model_config_id)
     profile = await session.get(LocalizationProfile, request.profile_id)
     if profile is None or not profile.enabled:
         raise HTTPException(422, "Select an enabled localization profile")
@@ -189,7 +184,7 @@ async def create_translation_job(session: AsyncSession, request: TranslationCrea
     source_words = sum(_count(row.text)[0] for row in chunks)
     source_chars = sum(len(row.text) for row in chunks)
     job = TranslationJob(
-        book_id=chunks[0].book_id, book_title=chunks[0].book_title, model_config_id=request.model_config_id,
+        book_id=chunks[0].book_id, book_title=chunks[0].book_title, model_config_id=model.id,
         profile_id=request.profile_id, status="pending", total_segments=len(chunks),
         source_words=source_words, source_characters=source_chars,
     )
@@ -245,7 +240,7 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
     if processing_id is not None:
         await session.commit()
         return await load_translation_job(session, job_id)
-    model = await _ready_model(session, job.model_config_id)
+    await _ready_model(session, job.model_config_id)
     await enforce_generation_quota(session)
     segment = (await session.execute(select(TranslationSegment).where(
         TranslationSegment.job_id == job_id, TranslationSegment.status == "pending",
@@ -253,8 +248,6 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
     if segment is None:
         await session.commit()
         return await load_translation_job(session, job_id)
-    profile = await session.get(LocalizationProfile, job.profile_id)
-    harness = await load_author_harness(session)
     segment.status = "processing"
     segment_id = segment.id
     segment.processing_started_at = datetime.now(UTC)
@@ -263,38 +256,23 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
     job.status = "running"
     job.started_at = job.started_at or datetime.now(UTC)
     await session.commit()  # Persist the claim before the external model call.
-    user = prompt("translate_user.txt").format(
-        chunk_id=segment.chunk_id, section_title=segment.section_title,
-        paragraph_count=segment.source_paragraphs, profile_name=profile.name,
-        profile_rules_json=json.dumps(profile.rules, ensure_ascii=False, sort_keys=True),
-        source_text=segment.source_text,
-    )
     try:
-        result = await gateway.generate(model, [
-            {
-                "role": "system",
-                "content": compose_harness_system("literal_translation", prompt("translate_system.txt"), harness),
-            },
-            {"role": "user", "content": user},
-        ])
-        translated = result.text.strip()
-        match = FENCE.match(translated)
-        if match:
-            translated = match.group(1).strip()
-        finish_reason = (result.raw_response or {}).get("finish_reason")
+        execution = await runAI(session, AIRunRequest(
+            mode="adapt_chapter",
+            chapter_number=segment.section_order,
+            source_text=segment.source_text,
+        ))
+        audit_row = await session.get(AIRun, execution.run_id)
+        translated = adapted_text(execution.text, audit_row.assembled_prompt_text if audit_row else "")
+        finish_reason = execution.finish_reason
         flags, details = audit_translation(segment.source_text, translated, finish_reason)
-        details["author_harness"] = harness_manifest(harness, "literal_translation")
-        review = await review_translation(
-            session,
-            chunk_id=segment.chunk_id,
-            source=segment.source_text,
-            translated=translated,
+        details["prompt_governance"] = execution.validation
+        flags.extend(
+            item["code"] for item in execution.validation.get("warnings", [])
+            if item.get("code") not in flags
         )
-        if review.validation is not None:
-            details["reviewer_check"] = review.validation.model_dump(mode="json")
-            if not review.validation.passed:
-                flags.append("semantic_review_failed")
         words, chars, paragraphs = _count(translated)
+        segment.ai_run_id = execution.run_id
         segment.translated_text = translated
         segment.translated_hash = hashlib.sha256(translated.encode()).hexdigest()
         segment.translated_words = words
@@ -302,17 +280,12 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
         segment.translated_paragraphs = paragraphs
         segment.loss_flags = flags
         segment.validation_details = details
-        segment.status = "flagged" if flags else "completed"
-        review_attempted = review.validation is not None
-        segment.input_tokens = _combined_usage(result, review.usage, "input_tokens", review_attempted=review_attempted)
-        segment.output_tokens = _combined_usage(result, review.usage, "output_tokens", review_attempted=review_attempted)
-        segment.total_tokens = _combined_usage(result, review.usage, "total_tokens", review_attempted=review_attempted)
-        segment.estimated_cost_usd = _combined_usage(
-            result,
-            review.usage,
-            "estimated_cost_usd",
-            review_attempted=review_attempted,
-        )
+        segment.status = "failed" if execution.status != "completed" else ("flagged" if flags else "completed")
+        segment.error_message = None if execution.status == "completed" else "Output failed prompt-governance validation"
+        segment.input_tokens = execution.usage.input_tokens
+        segment.output_tokens = execution.usage.output_tokens
+        segment.total_tokens = execution.usage.total_tokens
+        segment.estimated_cost_usd = execution.usage.estimated_cost_usd
         segment.completed_at = datetime.now(UTC)
         segment.processing_started_at = None
         await session.commit()
@@ -389,8 +362,8 @@ async def update_translation_job(
     if processing:
         raise HTTPException(409, "Wait for the in-flight passage to finish before editing this translation.")
     if update_request.model_config_id is not None:
-        await _ready_model(session, update_request.model_config_id)
-        job.model_config_id = update_request.model_config_id
+        model = await _ready_model(session, update_request.model_config_id)
+        job.model_config_id = model.id
     if update_request.profile_id is not None:
         profile = await session.get(LocalizationProfile, update_request.profile_id)
         if profile is None or not profile.enabled:

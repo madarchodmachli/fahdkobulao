@@ -25,7 +25,7 @@ def check_files(root: Path = ROOT) -> list[Check]:
     required = (
         "api/index.py", "vercel.json", ".vercelignore", ".python-version",
         "requirements.txt", "app/web/index.html", "app/web/app.js", "app/web/style.css", "models.yaml",
-        "data/config/roman_urdu_lexicon.txt", "app/prompts/adapt_system.txt",
+        "data/config/roman_urdu_lexicon.txt", "prompts/harness/base.md",
     )
     missing = [path for path in required if not (root / path).is_file()]
     return [Check(
@@ -95,10 +95,10 @@ def check_environment(environment: Mapping[str, str]) -> list[Check]:
         "owner_access", "pass" if owner_access_valid else "fail",
         "Set a generated OWNER_PASSWORD_HASH plus distinct SESSION_SECRET and WORKFLOW_API_TOKEN values of at least 32 characters.",
     ))
-    free_only = environment.get("FREE_ONLY_MODE", "true").lower() in true_values
+    free_only = environment.get("FREE_ONLY_MODE", "false").lower() in true_values
     checks.append(Check(
-        "free_only_mode", "pass" if free_only else "fail",
-        "Keep FREE_ONLY_MODE=true to require explicitly designated free-tier models.",
+        "pinned_paid_model_mode", "fail" if free_only else "pass",
+        "Keep FREE_ONLY_MODE=false because the pinned production model is configured as paid.",
     ))
     exposed_secret = any(
         value and key.startswith(("NEXT_PUBLIC_", "VITE_", "PUBLIC_"))
@@ -110,11 +110,9 @@ def check_environment(environment: Mapping[str, str]) -> list[Check]:
         "Remove secret values from public/browser-prefixed environment variables." if exposed_secret else
         "No known server secret is configured with a public/browser prefix.",
     ))
-    generators = ("PRIMARY", "SECONDARY")
-    available = any(
-        environment.get(f"{prefix}_LITELLM_MODEL", "").strip()
-        and environment.get(f"{prefix}_LLM_API_KEY", "").strip()
-        for prefix in generators
+    available = bool(
+        environment.get("PRIMARY_LITELLM_MODEL", "").strip()
+        and environment.get("PRIMARY_LLM_API_KEY", "").strip()
     )
     checks.append(Check(
         "model_credentials", "pass" if available else "info",
@@ -156,7 +154,7 @@ async def check_database() -> list[Check]:
             Check("pgvector", "pass" if vector else "fail", "pgvector extension is installed." if vector else "Apply the database migrations."),
             Check("corpus", "pass" if corpus_ok else "fail", f"Found {counts.chunks} chunks, {counts.sections} sections and {counts.chapters} chapters; expected 108/31/27."),
             Check("database_privacy", "pass" if private else "fail", "Application tables have row-level security enabled." if private else "Apply the cloud privacy migration; every application table needs row-level security."),
-            Check("schema_revision", "pass" if revision == "0005_translation_fk_indexes" else "fail", "Expected schema revision: 0005_translation_fk_indexes."),
+            Check("schema_revision", "pass" if revision == "0007_prompt_governance" else "fail", "Expected schema revision: 0007_prompt_governance."),
             Check("database_size", "info", f"Current database size: {database_bytes / (1024 * 1024):.1f} MiB. Confirm billable usage in Supabase's dashboard."),
         ]
     except Exception:

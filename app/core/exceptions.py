@@ -20,3 +20,7 @@ class StructuredOutputError(ApplicationError):
 class RetrievalError(ApplicationError):
     error_type = "retrieval_error"
 
+
+class PromptGovernanceError(ApplicationError):
+    error_type = "prompt_governance_error"
+

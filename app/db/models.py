@@ -127,6 +127,7 @@ class Run(Base):
     language_repair_attempted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     validation_details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    ai_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_runs.id"))
 
 
 class RetrievedChunk(Base):
@@ -157,6 +158,59 @@ class AppSetting(Base):
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     value: Mapped[Any] = mapped_column(JSONB, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class PromptBaseVersion(Base):
+    __tablename__ = "prompt_base_versions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    version: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PromptAddendumVersion(Base):
+    __tablename__ = "prompt_addendum_versions"
+    __table_args__ = (
+        Index("prompt_addendum_created_idx", "created_at", "version"),
+        Index("prompt_addendum_one_active_idx", "is_active", unique=True, postgresql_where=text("is_active")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    version: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class AIRun(Base):
+    __tablename__ = "ai_runs"
+    __table_args__ = (
+        Index("ai_runs_created_idx", "created_at", "id"),
+        Index("ai_runs_mode_idx", "mode", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    mode: Mapped[str] = mapped_column(Text, nullable=False)
+    chapter_number: Mapped[int | None] = mapped_column(Integer)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    params_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    base_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    base_sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    addendum_version: Mapped[int | None] = mapped_column(Integer)
+    addendum_sha256: Mapped[str | None] = mapped_column(Text)
+    assembled_prompt_sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    assembled_prompt_text: Mapped[str] = mapped_column(Text, nullable=False)
+    input_text: Mapped[str] = mapped_column(Text, nullable=False)
+    output_text: Mapped[str | None] = mapped_column(Text)
+    finish_reason: Mapped[str | None] = mapped_column(Text)
+    validation_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="started")
 
 
 class TranslationJob(Base):
@@ -231,6 +285,7 @@ class TranslationSegment(Base):
     processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error_message: Mapped[str | None] = mapped_column(Text)
+    ai_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_runs.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -271,4 +326,5 @@ class ChatMessage(Base):
     total_tokens: Mapped[int | None] = mapped_column(Integer)
     estimated_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
     error_message: Mapped[str | None] = mapped_column(Text)
+    ai_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_runs.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

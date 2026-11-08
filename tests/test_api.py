@@ -34,8 +34,11 @@ class FakeContext:
 @pytest.mark.asyncio
 async def test_health_endpoint(monkeypatch) -> None:
     monkeypatch.setattr(main, "SessionFactory", lambda: FakeContext())
+    async def prompt(_session):
+        return SimpleNamespace(assembledSha256="hash", addendumVersion=1)
+    monkeypatch.setattr(main, "buildSystemPrompt", prompt)
     result = await main.health()
-    assert result == {"status": "ok", "database": "ok", "corpus_loaded": True, "chunk_count": 108, "available_models": 0}
+    assert result == {"status": "ok", "database": "ok", "corpus_loaded": True, "chunk_count": 108, "available_models": 0, "prompt_verified": True, "active_addendum_version": 1}
 
 
 @pytest.mark.asyncio

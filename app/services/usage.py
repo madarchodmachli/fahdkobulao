@@ -10,7 +10,6 @@ from app.db.models import AdaptationProvenance, AppSetting, ChatMessage, ModelCo
 DEFAULT_SETTINGS = {
     "english_ratio_threshold": 0.25,
     "maximum_consecutive_english_words": 5,
-    "reviewer_enabled": False,
     "retrieval_dense_weight": 0.65,
     "retrieval_lexical_weight": 0.35,
     "maximum_context_chunks": 8,
@@ -105,7 +104,6 @@ async def validation_summary(session: AsyncSession) -> dict:
         func.count(Run.id).filter(Run.english_ratio_passed.is_(False)).label("english_ratio"),
         func.count(Run.id).filter(Run.glossary_check_passed.is_(False)).label("glossary"),
         func.count(Run.id).filter(Run.structure_check_passed.is_(False)).label("structure"),
-        func.count(Run.id).filter(Run.reviewer_check_passed.is_(False)).label("integrity_reviewer"),
     ))).one()
     return dict(row._mapping)
 
