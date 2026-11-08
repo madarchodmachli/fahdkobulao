@@ -39,7 +39,7 @@ An in-progress run keeps the prompt snapshot it started with even if another add
 
 `ai_runs` stores the mode, chapter number, pinned model and parameters, base and addendum versions and hashes, assembled prompt hash, the complete assembled prompt, complete input envelope, output, finish reason, validation results, and status.
 
-Output views link to the stored “Prompt used” record. `GET /runs` and `GET /runs/{id}` return the audit records. A past run contains the exact prompt and input needed to reproduce it.
+Output views link to the stored “Prompt used” record. `GET /runs` and `GET /runs/{id}` return the audit records. `POST /runs/{id}/rerun` reproduces a past run through `runAI()` using its verified stored prompt, input envelope, model, and parameters; it creates a new immutable audit row.
 
 ## Adding a new AI tool
 

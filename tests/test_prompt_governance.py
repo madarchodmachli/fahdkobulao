@@ -13,7 +13,7 @@ from app.core.exceptions import PromptGovernanceError
 from app.db.models import AIRun, PromptAddendumVersion, PromptBaseVersion
 from app.domain.schemas import AIRunRequest, LLMResult, SystemPromptResult
 from app.services import ai_gateway, system_prompt
-from app.services.ai_gateway import build_task_envelope, runAI
+from app.services.ai_gateway import build_task_envelope, parse_task_envelope, runAI
 from app.services.system_prompt import BASE_SEED_SHA256, buildSystemPrompt, publish_addendum
 
 
@@ -219,6 +219,38 @@ async def test_in_flight_run_never_reloads_prompt(monkeypatch):
     monkeypatch.setattr(ai_gateway, "_call_provider", provider)
     await runAI(session, AIRunRequest(mode="discuss", request="question"))
     assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_rerun_uses_verified_stored_prompt_input_model_and_parameters(monkeypatch):
+    session = GatewaySession()
+    stored_prompt = BASE.read_text(encoding="utf-8") + "\n\n--- OWNER ADDENDUM (version 4) ---\nSTORED VERSION"
+    stored_input = build_task_envelope(AIRunRequest(mode="discuss", chapter_number=7, request="original question"))
+    source = AIRun(
+        mode="discuss", chapter_number=7, model="test/model",
+        params_json={"temperature": 0.1, "max_tokens": 1000, "num_retries": 0},
+        base_version=1, base_sha256=BASE_SEED_SHA256, addendum_version=4,
+        addendum_sha256=hashlib.sha256(b"STORED VERSION").hexdigest(),
+        assembled_prompt_sha256=hashlib.sha256(stored_prompt.encode()).hexdigest(),
+        assembled_prompt_text=stored_prompt, input_text=stored_input,
+        validation_json={}, status="completed",
+    )
+    session.add(source)
+    outbound = []
+
+    async def assembled(_session):
+        return prompt_snapshot()
+
+    async def provider(_model, *, system_prompt, user_message, parameters):
+        outbound.append((system_prompt, user_message, parameters))
+        return LLMResult(text="reproduced answer", model="test/model", raw_response={"finish_reason": "stop"})
+
+    monkeypatch.setattr(ai_gateway, "buildSystemPrompt", assembled)
+    monkeypatch.setattr(ai_gateway, "_call_provider", provider)
+    execution = await runAI(session, parse_task_envelope(source.input_text), replay=source)
+    assert outbound == [(stored_prompt, stored_input, source.params_json)]
+    assert execution.run_id != source.id
+    assert session.rows[execution.run_id].assembled_prompt_text == stored_prompt
 
 
 class StalePublishSession:

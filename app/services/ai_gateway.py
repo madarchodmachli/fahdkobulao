@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import logging
+import re
 from decimal import Decimal
 from typing import Any
 
@@ -18,6 +20,7 @@ from app.services.output_validation import retry_failure_block, validate_adapt_c
 from app.services.system_prompt import buildSystemPrompt
 
 logger = logging.getLogger(__name__)
+ENVELOPE_FIELD = re.compile(r"(?ms)^\[([A-Z_]+)\]\n(.*?)\n\[/\1\](?:\n\n|\Z)")
 
 
 def _value(item: Any, name: str, default: Any = None) -> Any:
@@ -39,6 +42,25 @@ def build_task_envelope(request: AIRunRequest) -> str:
     if request.request is not None:
         fields.append(("REQUEST", request.request))
     return "\n\n".join(f"[{name}]\n{value}\n[/{name}]" for name, value in fields)
+
+
+def parse_task_envelope(text: str) -> AIRunRequest:
+    fields = {match.group(1): match.group(2) for match in ENVELOPE_FIELD.finditer(text)}
+    mode = fields.get("MODE")
+    if mode not in {"adapt_chapter", "analyze", "discuss"}:
+        raise PromptGovernanceError("Stored AI run has an invalid task envelope")
+    chapter = fields.get("CHAPTER_NUMBER")
+    try:
+        chapter_number = int(chapter) if chapter is not None else None
+    except ValueError as exc:
+        raise PromptGovernanceError("Stored AI run has an invalid chapter number") from exc
+    return AIRunRequest(
+        mode=mode,
+        chapter_number=chapter_number,
+        source_text=fields.get("SOURCE"),
+        draft_text=fields.get("DRAFT"),
+        request=fields.get("REQUEST"),
+    )
 
 
 def _stitch(existing: str, continuation: str) -> str:
@@ -124,15 +146,16 @@ async def _complete(
     *,
     system_prompt: str,
     parameters: dict[str, Any],
+    initial_user_message: str | None = None,
 ) -> tuple[str, str | None, list[LLMResult]]:
     assembled = ""
     results: list[LLMResult] = []
     current = request
-    for _ in range(MAX_CONTINUATIONS + 1):
+    for attempt in range(MAX_CONTINUATIONS + 1):
         result = await _call_provider(
             model,
             system_prompt=system_prompt,
-            user_message=build_task_envelope(current),
+            user_message=initial_user_message if attempt == 0 and initial_user_message is not None else build_task_envelope(current),
             parameters=parameters,
         )
         results.append(result)
@@ -144,17 +167,34 @@ async def _complete(
     return assembled, "continuation_limit", results
 
 
-async def runAI(session: AsyncSession, request: AIRunRequest) -> AIRunExecution:
-    input_text = build_task_envelope(request)
-    prompt = await buildSystemPrompt(session)
-    model = (await session.execute(select(ModelConfig).where(
-        ModelConfig.config_key == PINNED_MODEL_CONFIG_KEY,
+async def runAI(session: AsyncSession, request: AIRunRequest, *, replay: AIRun | None = None) -> AIRunExecution:
+    input_text = replay.input_text if replay is not None else build_task_envelope(request)
+    current_prompt = await buildSystemPrompt(session)
+    if replay is not None:
+        if hashlib.sha256(replay.assembled_prompt_text.encode("utf-8")).hexdigest() != replay.assembled_prompt_sha256:
+            raise PromptGovernanceError("Stored AI run prompt hash verification failed")
+        prompt = current_prompt.model_copy(update={
+            "text": replay.assembled_prompt_text,
+            "baseVersion": replay.base_version,
+            "baseSha256": replay.base_sha256,
+            "addendumVersion": replay.addendum_version,
+            "addendumSha256": replay.addendum_sha256,
+            "assembledSha256": replay.assembled_prompt_sha256,
+        })
+    else:
+        prompt = current_prompt
+    model_filters = [
         ModelConfig.enabled.is_(True),
         ModelConfig.available.is_(True),
-    ))).scalar_one_or_none()
+    ]
+    if replay is None:
+        model_filters.append(ModelConfig.config_key == PINNED_MODEL_CONFIG_KEY)
+    else:
+        model_filters.append(ModelConfig.litellm_model == replay.model)
+    model = (await session.execute(select(ModelConfig).where(*model_filters))).scalar_one_or_none()
     if model is None:
         raise ProviderError("The pinned AI model is unavailable")
-    parameters = generation_parameters(model.parameters, model.litellm_model)
+    parameters = dict(replay.params_json) if replay is not None else generation_parameters(model.parameters, model.litellm_model)
     row = AIRun(
         mode=request.mode,
         chapter_number=request.chapter_number,
@@ -180,6 +220,7 @@ async def runAI(session: AsyncSession, request: AIRunRequest) -> AIRunExecution:
             request,
             system_prompt=prompt.text,
             parameters=parameters,
+            initial_user_message=input_text,
         )
         all_results.extend(results)
         if finish_reason == "continuation_limit":

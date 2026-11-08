@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.db.models import AIRun
 from app.domain.schemas import AIRunAuditResult
+from app.services.ai_gateway import parse_task_envelope, runAI
 from app.services.generation import load_run_result
 from fastapi.responses import Response, ORJSONResponse
 
@@ -48,6 +49,18 @@ async def runs(
         query = query.where(AIRun.mode == mode)
     rows = (await session.execute(query)).scalars().all()
     return [AIRunAuditResult.model_validate(row) for row in rows]
+
+
+@router.post("/{run_id}/rerun", response_model=AIRunAuditResult)
+async def rerun(run_id: UUID, session: AsyncSession = Depends(get_session)) -> AIRunAuditResult:
+    source = await session.get(AIRun, run_id)
+    if source is None:
+        raise HTTPException(404, "AI run not found")
+    execution = await runAI(session, parse_task_envelope(source.input_text), replay=source)
+    row = await session.get(AIRun, execution.run_id)
+    if row is None:
+        raise HTTPException(500, "Re-run audit record was not saved")
+    return AIRunAuditResult.model_validate(row)
 
 
 @router.get("/{run_id}", response_model=AIRunAuditResult)
