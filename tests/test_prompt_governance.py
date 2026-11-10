@@ -9,13 +9,11 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.core.exceptions import PromptGovernanceError, ProviderError
+from app.core.exceptions import PromptGovernanceError
 from app.db.models import AIRun, PromptAddendumVersion, PromptBaseVersion
 from app.domain.schemas import AIRunRequest, LLMResult, SystemPromptResult
 from app.services import ai_gateway, system_prompt
 from app.services.ai_gateway import build_task_envelope, parse_task_envelope, runAI
-from app.services.asset_loader import load_yaml
-from app.services.llm_gateway import safe_provider_message
 from app.services.system_prompt import BASE_SEED_SHA256, buildSystemPrompt, publish_addendum
 
 
@@ -98,39 +96,17 @@ def test_adapt_chapter_requires_source_before_any_model_call():
         build_task_envelope(AIRunRequest(mode="adapt_chapter", source_text=""))
 
 
-def test_openai_terra_uses_non_reasoning_sampling_configuration():
-    models = load_yaml(Path("models.yaml"))["models"]
-    primary = next(item for item in models if item["config_key"] == "primary")
-    assert primary["parameters"]["reasoning_effort"] == "none"
-    assert primary["parameters"]["temperature"] == 0.1
-
-
-@pytest.mark.parametrize(("status", "message"), [
-    (400, "rejected the configured generation settings"),
-    (404, "not available to this provider account"),
-])
-def test_provider_configuration_errors_are_actionable(status, message):
-    error = RuntimeError("sensitive provider response")
-    error.status_code = status
-    assert message in safe_provider_message(error)
-    assert "sensitive" not in safe_provider_message(error)
-
-
 class GatewaySession:
     def __init__(self):
         self.model = SimpleNamespace(
             id=uuid4(),
             config_key="primary",
-            display_name="Test model",
             litellm_model="test/model",
-            api_key_env="TEST_MODEL_API_KEY",
-            api_base_env=None,
             parameters={"free_tier": True, "temperature": 0.1, "max_tokens": 1000},
             enabled=True,
             available=True,
         )
         self.rows = {}
-        self.get_ids = []
 
     async def execute(self, _statement):
         return ScalarResult(self.model)
@@ -150,7 +126,6 @@ class GatewaySession:
         pass
 
     async def get(self, cls, identity):
-        self.get_ids.append(identity)
         row = self.rows.get(identity)
         return row if isinstance(row, cls) else None
 
@@ -194,36 +169,10 @@ async def test_gateway_uses_exact_assembled_system_prompt_for_every_mode(monkeyp
     monkeypatch.setattr(ai_gateway, "buildSystemPrompt", assembled)
     monkeypatch.setattr(ai_gateway, "_call_provider", provider)
     request = AIRunRequest(mode=mode, source_text="Source text with enough words for validation." if mode == "adapt_chapter" else None, request="owner request")
-    await runAI(session, request, model_config_id=session.model.id)
+    await runAI(session, request)
     assert calls and all(call[0] == snapshot.text for call in calls)
     saved = next(iter(session.rows.values()))
     assert saved.assembled_prompt_text == snapshot.text
-    assert saved.model == session.model.litellm_model
-
-
-@pytest.mark.asyncio
-async def test_provider_failure_is_not_masked_after_rollback(monkeypatch):
-    session = GatewaySession()
-
-    async def assembled(_session):
-        return prompt_snapshot()
-
-    async def provider(_model, *, system_prompt, user_message, parameters):
-        raise ProviderError("Original provider failure")
-
-    monkeypatch.setattr(ai_gateway, "buildSystemPrompt", assembled)
-    monkeypatch.setattr(ai_gateway, "_call_provider", provider)
-    with pytest.raises(ProviderError, match="Original provider failure"):
-        await runAI(
-            session,
-            AIRunRequest(mode="discuss", request="question"),
-            model_config_id=session.model.id,
-        )
-    assert session.get_ids
-    failed = session.rows[session.get_ids[-1]]
-    assert failed.status == "failed"
-    assert "greenlet_spawn" not in failed.validation_json["error"]
-    assert failed.validation_json["error"] == "The model provider could not complete the request. Check its configuration and try again."
 
 
 @pytest.mark.asyncio

@@ -4,7 +4,7 @@ A private, single-owner website for reading and adapting the supplied Talking to
 
 ## Status
 
-The application is deployed at `https://fahdkobulao.vercel.app` and its immutable 108-passage corpus is stored in Supabase. GPT, Claude, and Gemini are selectable for translation, adaptation, analysis, and discussion through one audited gateway and one verified prompt.
+The application is deployed at `https://fahdkobulao.vercel.app` and its immutable 108-passage corpus is stored in Supabase. One pinned model configuration serves translation, adaptation, analysis, and discussion through a single audited gateway.
 
 ## Architecture
 
@@ -50,11 +50,11 @@ Docker remains an optional local path: configure `.env`, then `docker compose up
 
 ## Model configuration
 
-Configure the GPT, Claude, and Gemini routes with `PRIMARY_*`, `SECONDARY_*`, and `REVIEWER_*` model/key variables respectively. The `REVIEWER_*` prefix is retained for deployment compatibility even though Gemini is now a selectable generation model. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in the provider dashboard.
+Set `PRIMARY_LITELLM_MODEL` and `PRIMARY_LLM_API_KEY` for the single pinned governed model. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in the provider dashboard.
 
 Existing model parameters intentionally survive reseeding; update them via authenticated `PUT /models/{id}`. Rerun `scripts.seed` to refresh environment-backed routing.
 
-On Vercel, add the provider variables and redeploy. All three options use the same verified Instructions; every run stores the selected model, fixed parameters, input, output, and exact prompt snapshot.
+On Vercel, add the provider variables, redeploy, then open **Settings & API → Sync environment** and use **Test** for the pinned connection.
 
 The app applies a daily model-call limit and bounds output tokens. Complete-book translation processes one saved source passage at a time and resumes without repeating completed work. There are no scheduled keep-alives.
 

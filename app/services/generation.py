@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from datetime import UTC, datetime
 from time import perf_counter
 from uuid import UUID
@@ -10,8 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ProviderError
-from app.db.models import AIRun, AdaptationProvenance, AppSetting, RetrievedChunk, Run
+from app.db.models import AIRun, AdaptationProvenance, AppSetting, ModelConfig, RetrievedChunk, Run
 from app.domain.schemas import (
     AIRunRequest,
     AdaptationRequest,
@@ -24,6 +22,7 @@ from app.domain.schemas import (
     RunResult,
     UsageMetrics,
 )
+from app.services.ai_config import PINNED_MODEL_CONFIG_KEY
 from app.services.ai_gateway import runAI
 from app.services.asset_loader import load_glossary
 from app.services.context_builder import build_context_pack
@@ -34,7 +33,6 @@ from app.services.retrieval import retrieve_scenario, retrieve_section
 from app.services.system_prompt import buildSystemPrompt
 
 REQUEST_TIMEOUT_SECONDS = 230.0
-logger = logging.getLogger(__name__)
 
 
 async def assemble_context(session: AsyncSession, request: AdaptationRequest) -> ContextPack:
@@ -122,10 +120,13 @@ async def run_adaptation(
 ) -> RunResult:
     started = perf_counter()
     deadline = deadline if deadline is not None else started + REQUEST_TIMEOUT_SECONDS
+    pinned_model = (await session.execute(select(ModelConfig).where(
+        ModelConfig.config_key == PINNED_MODEL_CONFIG_KEY
+    ))).scalar_one_or_none()
     run = Run(
         comparison_group_id=request.comparison_group_id,
         run_type="adaptation",
-        model_config_id=request.model_config_id,
+        model_config_id=pinned_model.id if pinned_model else None,
         profile_id=request.profile_id,
         target_section_id=request.section_id,
         target_mode=request.target_mode,
@@ -149,7 +150,7 @@ async def run_adaptation(
                 mode="adapt_chapter" if request.target_mode == "section" else "analyze",
                 source_text=source_text,
                 request=request.operator_instruction or request.scenario,
-            ), model_config_id=request.model_config_id)
+            ))
             run.ai_run_id = execution.run_id
             run.output_title = context.target_title
             run.output_text = execution.text if execution.status == "completed" else None
@@ -181,18 +182,12 @@ async def run_adaptation(
         run = await session.get(Run, run_id)
         if run is None:
             raise
-        provider_failure = isinstance(exc, (ProviderError, TimeoutError, asyncio.TimeoutError))
-        run.status = "provider_failed" if provider_failure else "failed"
+        run.status = "provider_failed" if isinstance(exc, (TimeoutError, asyncio.TimeoutError)) else "failed"
         run.error_type = "request_timeout" if isinstance(exc, (TimeoutError, asyncio.TimeoutError)) else getattr(exc, "error_type", "application_error")
-        run.error_message = (
-            str(exc)
-            if isinstance(exc, (ProviderError, TimeoutError, asyncio.TimeoutError))
-            else "The generation could not be completed. Check the server log for this run."
-        )
+        run.error_message = str(exc)
         run.completed_at = datetime.now(UTC)
         run.latency_ms = int((perf_counter() - started) * 1000)
         await session.commit()
-        logger.exception("Adaptation run failed", extra={"run_id": str(run_id)})
     return await load_run_result(session, run_id)
 
 
@@ -201,4 +196,4 @@ async def gather_comparison_tasks(tasks):
 
 
 async def compare_models(_session: AsyncSession, _request: CompareRequest) -> CompareResult:
-    raise HTTPException(409, "Side-by-side model comparison is not enabled in this release")
+    raise HTTPException(409, "Model comparison is unavailable while one governed model configuration is pinned")

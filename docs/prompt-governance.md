@@ -37,7 +37,7 @@ An in-progress run keeps the prompt snapshot it started with even if another add
 
 ## Run audit record
 
-`ai_runs` stores the mode, chapter number, selected server-configured model and fixed parameters, base and addendum versions and hashes, assembled prompt hash, the complete assembled prompt, complete input envelope, output, finish reason, validation results, and status. Model selection changes the provider route only; it never changes or supplements the system prompt.
+`ai_runs` stores the mode, chapter number, pinned model and parameters, base and addendum versions and hashes, assembled prompt hash, the complete assembled prompt, complete input envelope, output, finish reason, validation results, and status.
 
 Output views link to the stored “Prompt used” record. `GET /runs` and `GET /runs/{id}` return the audit records. `POST /runs/{id}/rerun` reproduces a past run through `runAI()` using its verified stored prompt, input envelope, model, and parameters; it creates a new immutable audit row.
 
@@ -52,7 +52,5 @@ New tools must call `runAI()` in `app/services/ai_gateway.py`. They must not imp
 - `request`, containing the owner’s own message
 
 `adapt_chapter` requires non-empty source text. The gateway assembles and verifies the system prompt, creates the audit row before the provider call, handles continuations, validates chapter output deterministically, retries one hard validation failure, and finalizes the same audit row.
-
-A caller may pass the ID of an enabled model configuration to `runAI()`. The gateway still constructs the system prompt only through `buildSystemPrompt()`. If no model ID is supplied, the primary configuration is the explicit default.
 
 CI statically verifies that the provider call exists only in the gateway and that no other module constructs a literal system message.

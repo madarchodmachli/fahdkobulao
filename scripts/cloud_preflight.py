@@ -97,8 +97,8 @@ def check_environment(environment: Mapping[str, str]) -> list[Check]:
     ))
     free_only = environment.get("FREE_ONLY_MODE", "false").lower() in true_values
     checks.append(Check(
-        "paid_model_mode", "fail" if free_only else "pass",
-        "Keep FREE_ONLY_MODE=false because the production model routes are configured as paid.",
+        "pinned_paid_model_mode", "fail" if free_only else "pass",
+        "Keep FREE_ONLY_MODE=false because the pinned production model is configured as paid.",
     ))
     exposed_secret = any(
         value and key.startswith(("NEXT_PUBLIC_", "VITE_", "PUBLIC_"))
@@ -110,18 +110,14 @@ def check_environment(environment: Mapping[str, str]) -> list[Check]:
         "Remove secret values from public/browser-prefixed environment variables." if exposed_secret else
         "No known server secret is configured with a public/browser prefix.",
     ))
-    routes = (
-        ("PRIMARY_LITELLM_MODEL", "PRIMARY_LLM_API_KEY"),
-        ("SECONDARY_LITELLM_MODEL", "SECONDARY_LLM_API_KEY"),
-        ("REVIEWER_LITELLM_MODEL", "REVIEWER_LLM_API_KEY"),
-    )
-    configured_routes = sum(
-        bool(environment.get(model_name, "").strip() and environment.get(key_name, "").strip())
-        for model_name, key_name in routes
+    available = bool(
+        environment.get("PRIMARY_LITELLM_MODEL", "").strip()
+        and environment.get("PRIMARY_LLM_API_KEY", "").strip()
     )
     checks.append(Check(
-        "model_credentials", "pass" if configured_routes else "info",
-        f"{configured_routes} of {len(routes)} selectable model routes are configured; provider quota and live responses remain separate checks.",
+        "model_credentials", "pass" if available else "info",
+        "A generator is configured; provider quota and live response remain separate checks." if available else
+        "Generation will be unavailable until a model ID and provider key are configured; saved outputs remain readable.",
     ))
     return checks
 

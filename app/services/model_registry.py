@@ -39,7 +39,7 @@ async def seed_models(session: AsyncSession) -> None:
         if model is None:
             session.add(ModelConfig(config_key=item["config_key"], **values))
         else:
-            # The governed gateway pins each selectable model's routing and parameters in this file.
+            # The governed gateway pins routing and generation parameters in this file.
             for key, value in values.items():
                 setattr(model, key, value)
     stale = (await session.execute(select(ModelConfig).where(
