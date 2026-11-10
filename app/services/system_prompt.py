@@ -18,8 +18,8 @@ from app.domain.schemas import (
 )
 
 BASE_PATH = PROJECT_ROOT / "prompts/harness/base.md"
-BASE_VERSION = 1
-BASE_SEED_SHA256 = "3f7d6f156bc4b562df77c596e91175e334bd79d6db72793c9447dcc621b14c28"
+BASE_VERSION = 2
+BASE_SEED_SHA256 = "41ae732e1b598e3ad40bc8c3e9c0d0ddaa2883896a45f09c59b794e8495cce88"
 OWNER_ADDENDUM_SEPARATOR = "--- OWNER ADDENDUM (version {version}) ---"
 OWNER_ID = "owner"
 
@@ -50,7 +50,7 @@ async def seed_prompt_governance(session: AsyncSession) -> None:
     content, file_sha256 = _read_base_file()
     if file_sha256 != BASE_SEED_SHA256:
         raise PromptGovernanceError(
-            "Localization Harness hash does not match base version 1; add a new approved base version before running AI calls"
+            f"Localization Harness hash does not match base version {BASE_VERSION}; add a new approved base version before running AI calls"
         )
     base = (await session.execute(
         select(PromptBaseVersion).where(PromptBaseVersion.version == BASE_VERSION)
@@ -87,7 +87,7 @@ async def _verified_base(session: AsyncSession) -> tuple[PromptBaseVersion, str]
         select(PromptBaseVersion).where(PromptBaseVersion.version == BASE_VERSION)
     )).scalar_one_or_none()
     if base is None:
-        raise PromptGovernanceError("Base prompt version 1 is not seeded; all AI calls are blocked")
+        raise PromptGovernanceError(f"Base prompt version {BASE_VERSION} is not seeded; all AI calls are blocked")
     stored_content_sha256 = _sha256_text(base.content)
     if (
         base.sha256 != BASE_SEED_SHA256

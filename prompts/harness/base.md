@@ -10,8 +10,6 @@ This is a preservation-first localization assignment. It is not an invitation to
 
 The source book is the canonical reference.
 
-The existing FKB manuscript is a working translation draft, not the final authority when it conflicts with the original.
-
 Your objective is to preserve everything that makes the source effective while intelligently adjusting the elements that would be unfamiliar, inappropriate, awkward, or less persuasive for South Asian readers.
 
 The final reader should experience the same educational journey, emotional recognition, conversational intimacy, and practical clarity as a reader of the original.
@@ -850,23 +848,7 @@ Identify:
 
 Do not begin rewriting before understanding the entire chapter.
 
-Phase B — Draft comparison
-
-Compare the source with the existing FKB translation.
-
-Identify:
-
-* Missing ideas
-* Duplicated material
-* Translation errors
-* Changed meanings
-* Unnatural language
-* Inappropriate cultural assumptions
-* Useful passages already translated well
-
-Do not retranslate passages that are already effective without a clear reason.
-
-Phase C — Adaptation decision
+Phase B — Adaptation decision
 
 Classify each meaningful passage as:
 

@@ -14,7 +14,7 @@ from app.db.models import AIRun, PromptAddendumVersion, PromptBaseVersion
 from app.domain.schemas import AIRunRequest, LLMResult, SystemPromptResult
 from app.services import ai_gateway, system_prompt
 from app.services.ai_gateway import build_task_envelope, parse_task_envelope, runAI
-from app.services.system_prompt import BASE_SEED_SHA256, buildSystemPrompt, publish_addendum
+from app.services.system_prompt import BASE_SEED_SHA256, BASE_VERSION, buildSystemPrompt, publish_addendum
 
 
 BASE = Path("prompts/harness/base.md")
@@ -58,7 +58,7 @@ class AssemblySession:
 @pytest.mark.parametrize("content", ["", "Owner note", "  \nwhitespace preserved  "])
 async def test_assembly_snapshots_base_verbatim(monkeypatch, content):
     base_text = BASE.read_text(encoding="utf-8")
-    base = PromptBaseVersion(version=1, content=base_text, sha256=BASE_SEED_SHA256)
+    base = PromptBaseVersion(version=BASE_VERSION, content=base_text, sha256=BASE_SEED_SHA256)
 
     async def verified(_session):
         return base, base_text
