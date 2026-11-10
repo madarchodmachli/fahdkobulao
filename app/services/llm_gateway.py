@@ -19,6 +19,10 @@ def safe_provider_message(exc: BaseException) -> str:
         return "The model provider timed out. Retry or select another model."
     if status in (401, 403):
         return "The model provider rejected the configured credentials or permissions."
+    if status == 400:
+        return "The selected model rejected the configured generation settings."
+    if status == 404:
+        return "The selected model is not available to this provider account."
     if status == 429:
         return "The model provider rate limit or quota was reached. Retry later."
     return "The model provider could not complete the request. Check its configuration and try again."

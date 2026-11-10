@@ -14,6 +14,8 @@ from app.db.models import AIRun, PromptAddendumVersion, PromptBaseVersion
 from app.domain.schemas import AIRunRequest, LLMResult, SystemPromptResult
 from app.services import ai_gateway, system_prompt
 from app.services.ai_gateway import build_task_envelope, parse_task_envelope, runAI
+from app.services.asset_loader import load_yaml
+from app.services.llm_gateway import safe_provider_message
 from app.services.system_prompt import BASE_SEED_SHA256, buildSystemPrompt, publish_addendum
 
 
@@ -94,6 +96,24 @@ def test_missing_and_changed_base_fail_loudly(tmp_path, monkeypatch):
 def test_adapt_chapter_requires_source_before_any_model_call():
     with pytest.raises(PromptGovernanceError, match="source_text"):
         build_task_envelope(AIRunRequest(mode="adapt_chapter", source_text=""))
+
+
+def test_openai_terra_uses_non_reasoning_sampling_configuration():
+    models = load_yaml(Path("models.yaml"))["models"]
+    primary = next(item for item in models if item["config_key"] == "primary")
+    assert primary["parameters"]["reasoning_effort"] == "none"
+    assert primary["parameters"]["temperature"] == 0.1
+
+
+@pytest.mark.parametrize(("status", "message"), [
+    (400, "rejected the configured generation settings"),
+    (404, "not available to this provider account"),
+])
+def test_provider_configuration_errors_are_actionable(status, message):
+    error = RuntimeError("sensitive provider response")
+    error.status_code = status
+    assert message in safe_provider_message(error)
+    assert "sensitive" not in safe_provider_message(error)
 
 
 class GatewaySession:

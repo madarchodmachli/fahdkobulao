@@ -8,6 +8,7 @@ models:
     priority: 10
     enabled: true
     parameters:
+      reasoning_effort: none
       temperature: 0.1
       top_p: 1.0
       max_tokens: 5000
