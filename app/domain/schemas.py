@@ -99,21 +99,15 @@ class ValidationBundle(BaseModel):
 
 
 class AdaptationRequest(BaseModel):
-    target_mode: Literal["section", "scenario"]
-    section_id: str | None = None
-    scenario: str | None = Field(default=None, max_length=6000)
-    profile_id: str
+    target_mode: Literal["section"] = "section"
+    section_id: str
+    profile_id: str = "NEUTRAL_ROMAN_URDU"
     model_config_id: UUID
-    operator_instruction: str | None = Field(default=None, max_length=4000)
     comparison_group_id: UUID | None = None
 
-    @model_validator(mode="after")
-    def validate_target(self) -> "AdaptationRequest":
-        if self.target_mode == "section" and not self.section_id:
-            raise ValueError("section_id is required in section mode")
-        if self.target_mode == "scenario" and not (self.scenario and self.scenario.strip()):
-            raise ValueError("scenario is required in scenario mode")
-        return self
+
+class AdaptationRevisionRequest(BaseModel):
+    instruction: str = Field(min_length=1, max_length=4000)
 
 
 class CompareRequest(BaseModel):

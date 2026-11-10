@@ -2,7 +2,7 @@
 // No provider keys or workflow tokens are stored in the browser.
 const $ = id => document.getElementById(id);
 const state = {sections: [], profiles: [], models: [], prompt: null, promptDirty: false, page: "adapt", offset: 0, busy: false, translationRunner: null, translationPollBusy: false, activeTranslationJob: null, activeThread: null, freeOnlyMode: true};
-const labels = {adapt: "Adapt", library: "Library", translate: "Translate book", chat: "Book chat", instructions: "Instructions", compare: "Compare models", usage: "Usage", settings: "Settings & API"};
+const labels = {adapt: "Adapt", library: "Library", chat: "Book chat", instructions: "Instructions", harness: "Localization Harness", compare: "Compare models", usage: "Usage", settings: "Settings & API"};
 function node(tag, text, className) {
   const el = document.createElement(tag);
   if (text != null) el.textContent = String(text);
@@ -38,16 +38,14 @@ function options(id, items, value, label) {
   select.disabled = !items.length;
 }
 function modes() {
-  for (const prefix of ["adapt", "compare"]) {
-    const section = prefix === "adapt" ? document.querySelector('[name="adapt-mode"]:checked').value === "section" : $("compare-mode").value === "section";
-    $(prefix + "-section-field").hidden = !section;
-    $(prefix + "-scenario-field").hidden = section;
-    $(prefix + "-section").required = section;
-    $(prefix + "-scenario").required = !section;
-  }
+  const section = $("compare-mode").value === "section";
+  $("compare-section-field").hidden = !section;
+  $("compare-scenario-field").hidden = section;
+  $("compare-section").required = section;
+  $("compare-scenario").required = !section;
 }
 function readyButtons() {
-  $("generate-button").disabled = state.busy || !$("adapt-model").value || !$("adapt-profile").value;
+  $("generate-button").disabled = state.busy || !$("adapt-model").value || !$("adapt-section").value;
   const count = document.querySelectorAll('#compare-models input:checked').length;
   $("compare-button").disabled = state.busy || count < 2 || count > 3 || !$("compare-profile").value;
 }
@@ -74,7 +72,7 @@ async function loadWorkspace() {
   const [sections, profiles, models] = await Promise.all([api("/sections"), api("/profiles"), api("/models")]);
   Object.assign(state, {sections, profiles, models});
   for (const id of ["adapt-section", "compare-section", "chat-section"]) options(id, sections, "section_id", s => s.display_title);
-  for (const id of ["adapt-profile", "compare-profile", "translation-profile", "chat-profile"]) options(id, profiles.filter(p => p.enabled), "id", p => p.name);
+  for (const id of ["compare-profile", "translation-profile", "chat-profile"]) options(id, profiles.filter(p => p.enabled), "id", p => p.name);
   options("settings-profile", profiles, "id", p => p.name); editProfile();
   const available = models.filter(m => m.enabled && m.available && m.role === "generator");
   options("adapt-model", available, "id", m => m.display_name);
@@ -117,7 +115,7 @@ $("auth-retry").onclick = authenticate;
 $("logout").onclick = action(async () => { await api("/auth/logout", {method: "POST"}); location.reload(); });
 function showPage(page) {
   if (!labels[page]) return;
-  if (state.promptDirty && state.page === "instructions" && page !== "instructions" && !window.confirm("Discard unsaved addendum changes?")) return;
+  if (state.promptDirty && state.page === "harness" && page !== "harness" && !window.confirm("Discard unsaved addendum changes?")) return;
   state.page = page;
   document.querySelectorAll(".page").forEach(el => { el.hidden = el.id !== `page-${page}`; });
   document.querySelectorAll("[data-page]").forEach(el => { el.classList.toggle("active", el.dataset.page === page); el.removeAttribute("aria-current"); if (el.dataset.page === page) el.setAttribute("aria-current", "page"); });
@@ -126,19 +124,18 @@ function showPage(page) {
   if (page === "settings") loadSettings().catch(err => notice(err.message));
   if (page === "translate") loadTranslations().catch(err => notice(err.message));
   if (page === "chat") loadThreads().catch(err => notice(err.message));
-  if (page === "instructions") loadInstructions().catch(err => showPromptBlockingError(err.message));
+  if (page === "harness") loadInstructions().catch(err => showPromptBlockingError(err.message));
 }
 document.querySelectorAll("[data-page]").forEach(el => { el.onclick = () => showPage(el.dataset.page); });
 function closeMenu() { $("sidebar").classList.remove("open"); $("mobile-scrim").hidden = true; $("mobile-menu").setAttribute("aria-expanded", "false"); }
 $("mobile-menu").onclick = () => { $("sidebar").classList.add("open"); $("mobile-scrim").hidden = false; $("mobile-menu").setAttribute("aria-expanded", "true"); };
 $("mobile-scrim").onclick = closeMenu;
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
-document.querySelectorAll('[name="adapt-mode"]').forEach(el => { el.onchange = modes; });
 $("compare-mode").onchange = modes;
-$("adapt-profile").onchange = () => { $("profile-description").textContent = state.profiles.find(p => p.id === $("adapt-profile").value)?.description || ""; };
 $("section-search").oninput = renderSections;
 function payload(prefix) {
-  const mode = prefix === "adapt" ? document.querySelector('[name="adapt-mode"]:checked').value : $("compare-mode").value;
+  if (prefix === "adapt") return {section_id: $("adapt-section").value, model_config_id: $("adapt-model").value};
+  const mode = $("compare-mode").value;
   return {target_mode: mode, section_id: mode === "section" ? $(prefix + "-section").value : null, scenario: mode === "scenario" ? $(prefix + "-scenario").value : null, profile_id: $(prefix + "-profile").value, operator_instruction: $(prefix + "-instruction").value || null};
 }
 function resultView(run) {
@@ -157,6 +154,25 @@ function resultView(run) {
     copy.onclick = action(async () => { await navigator.clipboard.writeText(run.output_markdown); toast("Adaptation copied"); }); actions.append(copy);
     for (const format of ["markdown", "json", "text"]) { const link = node("a", format === "markdown" ? "Markdown" : format.toUpperCase(), "button secondary"); link.href = `/runs/${encodeURIComponent(run.run_id)}/export?format=${format}`; actions.append(link); }
     view.append(actions);
+  }
+  if (run.output_markdown || run.candidate_output) {
+    const revision = node("form", null, "revision-form");
+    const heading = node("h3", "Ask the AI to revise this adaptation");
+    const hint = node("p", "Describe the change you want. The original source, this draft, and the same verified harness will be used.", "field-hint");
+    const label = node("label", "Revision request"); label.htmlFor = `revision-${run.run_id}`;
+    const input = node("textarea"); input.id = `revision-${run.run_id}`; input.rows = 3; input.maxLength = 4000; input.required = true; input.placeholder = "For example: make the examples feel more familiar to British Pakistani women without changing the author's claims.";
+    const button = node("button", "Revise adaptation", "button primary"); button.type = "submit";
+    revision.append(heading, hint, label, input, button);
+    revision.onsubmit = async event => {
+      event.preventDefault(); const instruction = input.value.trim(); if (!instruction || state.busy) return;
+      state.busy = true; button.disabled = true; button.textContent = "Revising…"; notice("");
+      try {
+        const revised = await api(`/adaptations/${encodeURIComponent(run.run_id)}/revise`, {method: "POST", headers: {"Idempotency-Key": crypto.randomUUID()}, body: JSON.stringify({instruction})});
+        $("adapt-output").replaceChildren(resultView(revised)); toast("Revised adaptation created as a new audited run");
+      } catch (err) { notice(err.message); button.disabled = false; button.textContent = "Revise adaptation"; }
+      finally { state.busy = false; readyButtons(); }
+    };
+    view.append(revision);
   }
   const details = node("details", null, "advanced"); details.append(node("summary", "Source references & validation"));
   for (const p of run.provenance || []) details.append(node("p", `Paragraph ${p.paragraph_index + 1}: ${p.source_chunk_ids.join(", ")} · ${p.transformation_type.replaceAll("_", " ")}`, "provenance-item"));
@@ -181,8 +197,7 @@ function resultView(run) {
 for (const prefix of ["adapt", "compare"]) $(prefix + "-form").onsubmit = async event => {
   event.preventDefault(); if (state.busy) return;
   const body = payload(prefix);
-  if (prefix === "adapt") body.model_config_id = $("adapt-model").value;
-  else body.model_config_ids = [...document.querySelectorAll('#compare-models input:checked')].map(el => el.value);
+  if (prefix !== "adapt") body.model_config_ids = [...document.querySelectorAll('#compare-models input:checked')].map(el => el.value);
   state.busy = true; readyButtons(); notice("");
   const output = $(prefix + "-output"); output.replaceChildren(node("p", "Adapting and checking the language… This can take a few minutes. Keep this page open.", "loading-state"));
   try {
@@ -231,7 +246,7 @@ async function openReader(section) {
     body.append(part);
   });
   const adapt = node("button", "Adapt this section", "button secondary");
-  adapt.onclick = () => { $("reader-dialog").close(); $("adapt-section").value = section.section_id; document.querySelector('[name="adapt-mode"][value="section"]').checked = true; modes(); showPage("adapt"); };
+  adapt.onclick = () => { $("reader-dialog").close(); $("adapt-section").value = section.section_id; readyButtons(); showPage("adapt"); };
   $("reader-content").replaceChildren(header, body, adapt);
 }
 $("close-reader").onclick = () => $("reader-dialog").close();
@@ -425,9 +440,9 @@ function showPromptBlockingError(message) { $("prompt-blocking-error").textConte
 async function loadPromptStatus() {
   try {
     const effective = await api("/prompt/effective");
-    $("active-prompt-version").textContent = `Instructions v${effective.addendumVersion} · ${effective.assembledSha256.slice(0, 8)}`;
+    $("active-prompt-version").textContent = `Harness v${effective.addendumVersion} · ${effective.assembledSha256.slice(0, 8)}`;
   } catch (err) {
-    $("active-prompt-version").textContent = "Instructions blocked";
+    $("active-prompt-version").textContent = "Harness blocked";
     $("active-prompt-version").classList.add("badge", "error");
   }
 }
@@ -455,7 +470,7 @@ function updatePromptCounts() {
   $("addendum-counts").textContent = `${content.length.toLocaleString()} characters · approximately ${approximateTokens(content).toLocaleString()} tokens`;
   if (state.prompt) {
     state.promptDirty = content !== state.prompt.editorContent || $("addendum-note").value !== state.prompt.editorNote;
-    $("page-instructions").classList.toggle("unsaved", state.promptDirty);
+    $("page-harness").classList.toggle("unsaved", state.promptDirty);
   }
   renderPromptDiff();
 }
@@ -513,7 +528,7 @@ async function publishPromptAddendum() {
 }
 function discardPromptChanges() {
   const active = state.prompt.addendum.active; $("addendum-content").value = active.content; $("addendum-note").value = "";
-  state.prompt.editorContent = active.content; state.prompt.editorNote = ""; state.promptDirty = false; $("page-instructions").classList.remove("unsaved"); updatePromptCounts();
+  state.prompt.editorContent = active.content; state.prompt.editorNote = ""; state.promptDirty = false; $("page-harness").classList.remove("unsaved"); updatePromptCounts();
 }
 async function openPromptRun(id) {
   const run = await api(`/runs/${encodeURIComponent(id)}`), detail = $("prompt-run-detail");

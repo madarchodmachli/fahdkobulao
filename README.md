@@ -50,7 +50,7 @@ Docker remains an optional local path: configure `.env`, then `docker compose up
 
 ## Model configuration
 
-Set `PRIMARY_LITELLM_MODEL` and `PRIMARY_LLM_API_KEY` for the single pinned governed model. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in the provider dashboard.
+Set `PRIMARY_LITELLM_MODEL` and `PRIMARY_LLM_API_KEY` for GPT, `SECONDARY_LITELLM_MODEL` and `SECONDARY_LLM_API_KEY` for Claude, and `REVIEWER_LITELLM_MODEL` and `REVIEWER_LLM_API_KEY` for Gemini. Adapt lets the owner choose among available models; every selection receives the same verified Localization Harness. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in the provider dashboard.
 
 Existing model parameters intentionally survive reseeding; update them via authenticated `PUT /models/{id}`. Rerun `scripts.seed` to refresh environment-backed routing.
 

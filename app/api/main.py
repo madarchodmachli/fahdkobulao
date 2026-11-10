@@ -59,6 +59,7 @@ async def owner_access(request: Request, call_next):
             allowed_read = path.startswith(("/runs", "/sections", "/profiles", "/usage", "/corpus/summary", "/translations", "/chat", "/prompt"))
             allowed_write = config.workflow_writes_enabled and (
                 path in {"/generate", "/compare", "/translations", "/chat/threads"}
+                or (path.startswith("/adaptations/") and path.endswith("/revise"))
                 or (path.startswith("/translations/") and path.endswith(("/next", "/retry", "/pause", "/resume", "/cancel")))
                 or (path.startswith("/chat/threads/") and path.endswith("/messages"))
             )

@@ -9,7 +9,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.core.exceptions import PromptGovernanceError
+from app.core.exceptions import PromptGovernanceError, ProviderError
 from app.db.models import AIRun, PromptAddendumVersion, PromptBaseVersion
 from app.domain.schemas import AIRunRequest, LLMResult, SystemPromptResult
 from app.services import ai_gateway, system_prompt
@@ -219,6 +219,39 @@ async def test_in_flight_run_never_reloads_prompt(monkeypatch):
     monkeypatch.setattr(ai_gateway, "_call_provider", provider)
     await runAI(session, AIRunRequest(mode="discuss", request="question"))
     assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_gateway_uses_captured_run_id_after_provider_failure(monkeypatch):
+    class ExpiringSession(GatewaySession):
+        def __init__(self):
+            super().__init__()
+            self.requested_identity = None
+            self.original_identity = None
+
+        async def rollback(self):
+            row = next(iter(self.rows.values()))
+            self.original_identity = row.id
+            row.id = None  # Simulate ORM state becoming unavailable after rollback.
+
+        async def get(self, cls, identity):
+            self.requested_identity = identity
+            row = self.rows.get(identity)
+            return row if isinstance(row, cls) else None
+
+    session = ExpiringSession()
+
+    async def assembled(_session):
+        return prompt_snapshot()
+
+    async def provider(*_args, **_kwargs):
+        raise ProviderError("provider failed")
+
+    monkeypatch.setattr(ai_gateway, "buildSystemPrompt", assembled)
+    monkeypatch.setattr(ai_gateway, "_call_provider", provider)
+    with pytest.raises(ProviderError):
+        await runAI(session, AIRunRequest(mode="discuss", request="question"), model_config_id=session.model.id)
+    assert session.requested_identity == session.original_identity
 
 
 @pytest.mark.asyncio

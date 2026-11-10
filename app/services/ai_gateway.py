@@ -3,8 +3,10 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from litellm import acompletion, completion_cost
 from sqlalchemy import select
@@ -21,6 +23,14 @@ from app.services.system_prompt import buildSystemPrompt
 
 logger = logging.getLogger(__name__)
 ENVELOPE_FIELD = re.compile(r"(?ms)^\[([A-Z_]+)\]\n(.*?)\n\[/\1\](?:\n\n|\Z)")
+
+
+@dataclass(frozen=True)
+class ProviderModelSnapshot:
+    display_name: str
+    litellm_model: str
+    api_key_env: str
+    api_base_env: str | None
 
 
 def _value(item: Any, name: str, default: Any = None) -> Any:
@@ -76,7 +86,7 @@ def _stitch(existing: str, continuation: str) -> str:
 
 
 async def _call_provider(
-    model: ModelConfig,
+    model: ProviderModelSnapshot,
     *,
     system_prompt: str,
     user_message: str,
@@ -167,7 +177,13 @@ async def _complete(
     return assembled, "continuation_limit", results
 
 
-async def runAI(session: AsyncSession, request: AIRunRequest, *, replay: AIRun | None = None) -> AIRunExecution:
+async def runAI(
+    session: AsyncSession,
+    request: AIRunRequest,
+    *,
+    model_config_id: UUID | None = None,
+    replay: AIRun | None = None,
+) -> AIRunExecution:
     input_text = replay.input_text if replay is not None else build_task_envelope(request)
     current_prompt = await buildSystemPrompt(session)
     if replay is not None:
@@ -188,13 +204,22 @@ async def runAI(session: AsyncSession, request: AIRunRequest, *, replay: AIRun |
         ModelConfig.available.is_(True),
     ]
     if replay is None:
-        model_filters.append(ModelConfig.config_key == PINNED_MODEL_CONFIG_KEY)
+        if model_config_id is None:
+            model_filters.append(ModelConfig.config_key == PINNED_MODEL_CONFIG_KEY)
+        else:
+            model_filters.append(ModelConfig.id == model_config_id)
     else:
         model_filters.append(ModelConfig.litellm_model == replay.model)
     model = (await session.execute(select(ModelConfig).where(*model_filters))).scalar_one_or_none()
     if model is None:
-        raise ProviderError("The pinned AI model is unavailable")
+        raise ProviderError("The selected AI model is unavailable")
     parameters = dict(replay.params_json) if replay is not None else generation_parameters(model.parameters, model.litellm_model)
+    provider_model = ProviderModelSnapshot(
+        display_name=getattr(model, "display_name", model.litellm_model),
+        litellm_model=model.litellm_model,
+        api_key_env=getattr(model, "api_key_env", ""),
+        api_base_env=getattr(model, "api_base_env", None),
+    )
     row = AIRun(
         mode=request.mode,
         chapter_number=request.chapter_number,
@@ -213,10 +238,11 @@ async def runAI(session: AsyncSession, request: AIRunRequest, *, replay: AIRun |
     session.add(row)
     await session.commit()
     await session.refresh(row)
+    row_id = row.id
     all_results: list[LLMResult] = []
     try:
         output, finish_reason, results = await _complete(
-            model,
+            provider_model,
             request,
             system_prompt=prompt.text,
             parameters=parameters,
@@ -250,7 +276,7 @@ async def runAI(session: AsyncSession, request: AIRunRequest, *, replay: AIRun |
                     ])),
                 })
                 retry_output, retry_finish, retry_results = await _complete(
-                    model,
+                    provider_model,
                     retry_request,
                     system_prompt=prompt.text,
                     parameters=parameters,
@@ -276,7 +302,7 @@ async def runAI(session: AsyncSession, request: AIRunRequest, *, replay: AIRun |
         )
     except Exception as exc:
         await session.rollback()
-        row = await session.get(AIRun, row.id)
+        row = await session.get(AIRun, row_id)
         if row is not None:
             row.status = "failed"
             row.validation_json = {

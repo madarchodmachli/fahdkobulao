@@ -10,6 +10,35 @@ models:
     parameters:
       temperature: 0.1
       top_p: 1.0
+      reasoning_effort: none
+      max_tokens: 5000
+      timeout: 75
+      free_tier: false
+  - config_key: secondary
+    display_name: Claude Haiku 5.5 · Adaptation
+    litellm_model_env: SECONDARY_LITELLM_MODEL
+    api_key_env: SECONDARY_LLM_API_KEY
+    api_base_env: SECONDARY_LLM_API_BASE
+    role: generator
+    priority: 20
+    enabled: true
+    parameters:
+      temperature: 0.1
+      top_p: 1.0
+      max_tokens: 5000
+      timeout: 75
+      free_tier: false
+  - config_key: tertiary
+    display_name: Gemini 3.8 Flash · Adaptation
+    litellm_model_env: REVIEWER_LITELLM_MODEL
+    api_key_env: REVIEWER_LLM_API_KEY
+    api_base_env: REVIEWER_LLM_API_BASE
+    role: generator
+    priority: 30
+    enabled: true
+    parameters:
+      temperature: 0.1
+      top_p: 1.0
       max_tokens: 5000
       timeout: 75
       free_tier: false

@@ -9,10 +9,11 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import AIRun, AdaptationProvenance, AppSetting, ModelConfig, RetrievedChunk, Run
+from app.db.models import AIRun, AdaptationProvenance, AppSetting, RetrievedChunk, Run
 from app.domain.schemas import (
     AIRunRequest,
     AdaptationRequest,
+    AdaptationRevisionRequest,
     CompareRequest,
     CompareResult,
     ContextPack,
@@ -22,14 +23,13 @@ from app.domain.schemas import (
     RunResult,
     UsageMetrics,
 )
-from app.services.ai_config import PINNED_MODEL_CONFIG_KEY
 from app.services.ai_gateway import runAI
 from app.services.asset_loader import load_glossary
 from app.services.context_builder import build_context_pack
 from app.services.localization import get_profile
 from app.services.model_registry import get_model
 from app.services.output_validation import adapted_text
-from app.services.retrieval import retrieve_scenario, retrieve_section
+from app.services.retrieval import retrieve_section
 from app.services.system_prompt import buildSystemPrompt
 
 REQUEST_TIMEOUT_SECONDS = 230.0
@@ -39,13 +39,9 @@ async def assemble_context(session: AsyncSession, request: AdaptationRequest) ->
     profile = await get_profile(session, request.profile_id)
     saved_glossary = await session.get(AppSetting, "glossary")
     glossary = RomanUrduGlossary.model_validate(saved_glossary.value) if saved_glossary else load_glossary()
-    if request.target_mode == "section":
-        passages = await retrieve_section(session, request.section_id or "")
-        title = next(item.section_title for item in passages if item.is_target)
-        mode = "section_ordered"
-    else:
-        passages, mode = await retrieve_scenario(session, request.scenario or "")
-        title = request.scenario or "Scenario"
+    passages = await retrieve_section(session, request.section_id)
+    title = next(item.section_title for item in passages if item.is_target)
+    mode = "section_ordered"
     prompt = await buildSystemPrompt(session)
     return build_context_pack(
         target_mode=request.target_mode,
@@ -55,7 +51,7 @@ async def assemble_context(session: AsyncSession, request: AdaptationRequest) ->
         profile=profile,
         glossary=glossary,
         prompt_version=f"base-{prompt.baseVersion}-addendum-{prompt.addendumVersion}",
-        operator_instruction=request.operator_instruction,
+        operator_instruction=None,
         retrieval_mode=mode,
     )
 
@@ -117,22 +113,24 @@ async def run_adaptation(
     fixed_context: ContextPack | None = None,
     *,
     deadline: float | None = None,
+    draft_text: str | None = None,
+    revision_instruction: str | None = None,
+    revises_run_id: UUID | None = None,
 ) -> RunResult:
     started = perf_counter()
     deadline = deadline if deadline is not None else started + REQUEST_TIMEOUT_SECONDS
-    pinned_model = (await session.execute(select(ModelConfig).where(
-        ModelConfig.config_key == PINNED_MODEL_CONFIG_KEY
-    ))).scalar_one_or_none()
+    selected_model = await get_model(session, request.model_config_id)
     run = Run(
         comparison_group_id=request.comparison_group_id,
-        run_type="adaptation",
-        model_config_id=pinned_model.id if pinned_model else None,
+        run_type="revision" if revises_run_id else "adaptation",
+        model_config_id=selected_model.id,
         profile_id=request.profile_id,
         target_section_id=request.section_id,
         target_mode=request.target_mode,
         status="started",
-        user_instruction=request.operator_instruction,
+        user_instruction=revision_instruction,
         prompt_version="governed",
+        metadata_json={"revises_run_id": str(revises_run_id)} if revises_run_id else {},
     )
     session.add(run)
     await session.flush()
@@ -147,10 +145,11 @@ async def run_adaptation(
             run.status = "generating"
             await session.commit()
             execution = await runAI(session, AIRunRequest(
-                mode="adapt_chapter" if request.target_mode == "section" else "analyze",
+                mode="adapt_chapter",
                 source_text=source_text,
-                request=request.operator_instruction or request.scenario,
-            ))
+                draft_text=draft_text,
+                request=revision_instruction,
+            ), model_config_id=request.model_config_id)
             run.ai_run_id = execution.run_id
             run.output_title = context.target_title
             run.output_text = execution.text if execution.status == "completed" else None
@@ -189,6 +188,33 @@ async def run_adaptation(
         run.latency_ms = int((perf_counter() - started) * 1000)
         await session.commit()
     return await load_run_result(session, run_id)
+
+
+async def revise_adaptation(
+    session: AsyncSession,
+    source_run_id: UUID,
+    request: AdaptationRevisionRequest,
+) -> RunResult:
+    source = await session.get(Run, source_run_id)
+    if source is None:
+        raise ValueError("Adaptation not found")
+    if source.target_mode != "section" or not source.target_section_id or not source.model_config_id:
+        raise ValueError("Only a saved section adaptation can be revised")
+    draft = source.output_text or source.candidate_output
+    if not draft:
+        raise ValueError("This adaptation has no draft to revise")
+    adapted_request = AdaptationRequest(
+        section_id=source.target_section_id,
+        profile_id=source.profile_id or "NEUTRAL_ROMAN_URDU",
+        model_config_id=source.model_config_id,
+    )
+    return await run_adaptation(
+        session,
+        adapted_request,
+        draft_text=draft,
+        revision_instruction=request.instruction,
+        revises_run_id=source_run_id,
+    )
 
 
 async def gather_comparison_tasks(tasks):
