@@ -64,6 +64,7 @@ Use the generated `*.vercel.app` address; a custom domain is optional. Keep Flui
 | `ENABLE_DENSE_RETRIEVAL` / `DEBUG` | `false` / `false` |
 | `PRIMARY_LLM_API_KEY` | Server-only secret shared by the pinned GPT-6.1 Terra and GPT-5.6 Sol routes. |
 | `SECONDARY_LLM_API_KEY` | Server-only secret shared by the pinned Claude Sonnet 5.5 and Claude Opus 5 routes. |
+| `REVIEWER_LLM_API_KEY` | Server-only secret used by the pinned Gemini 4 Argon route. |
 
 The trusted migration machine additionally needs `SYNC_DATABASE_URL` using `postgresql+psycopg` and the actual session pooler port 5432. Use `sslmode=verify-full` with the Supabase CA certificate when available. This URL is not needed in the deployed runtime. Seed model routing using the same provider configuration as production. Leave source-path variables unset in Vercel so packaged assets resolve correctly.
 

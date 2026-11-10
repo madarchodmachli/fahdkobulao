@@ -50,7 +50,7 @@ Docker remains an optional local path: configure `.env`, then `docker compose up
 
 ## Model configuration
 
-Set `PRIMARY_LLM_API_KEY` for the selectable GPT-6.1 Terra and GPT-5.6 Sol routes, and `SECONDARY_LLM_API_KEY` for the selectable Claude Sonnet 5.5 and Claude Opus 5 routes. Model identifiers and high-reasoning parameters are pinned in `models.yaml`; every selection receives the same verified Localization Harness. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in the provider dashboard.
+Set `PRIMARY_LLM_API_KEY` for the selectable GPT-6.1 Terra and GPT-5.6 Sol routes, `SECONDARY_LLM_API_KEY` for the selectable Claude Sonnet 5.5 and Claude Opus 5 routes, and `REVIEWER_LLM_API_KEY` for Gemini 4 Argon. Model identifiers and high-reasoning parameters are pinned in `models.yaml`; every selection receives the same verified Localization Harness. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in the provider dashboard.
 
 The governed model IDs and generation parameters are restored from `models.yaml` whenever the registry is seeded. Rerun `scripts.seed` to refresh routing after a configuration change.
 

@@ -51,3 +51,16 @@ models:
       max_tokens: 5000
       timeout: 75
       free_tier: false
+  - config_key: gemini_argon
+    display_name: Gemini 4 Argon · Adaptation · High
+    litellm_model: gemini/gemini-4-argon
+    api_key_env: REVIEWER_LLM_API_KEY
+    api_base_env: REVIEWER_LLM_API_BASE
+    role: generator
+    priority: 50
+    enabled: true
+    parameters:
+      reasoning_effort: high
+      max_tokens: 5000
+      timeout: 75
+      free_tier: false
