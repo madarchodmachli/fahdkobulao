@@ -59,10 +59,12 @@ Use the generated `*.vercel.app` address; a custom domain is optional. Keep Flui
 | `OWNER_PASSWORD_HASH` | Generate locally with `python -m scripts.create_owner_credentials`. Not a plaintext password. |
 | `SESSION_SECRET` / `WORKFLOW_API_TOKEN` | Distinct generated secrets, at least 32 characters each. |
 | `WORKFLOW_WRITES_ENABLED` | `false` unless API-triggered generation is deliberately needed. |
-| `FREE_ONLY_MODE` | `false`; the pinned production model is paid. Enforce budgets at the provider account. |
+| `FREE_ONLY_MODE` | `false`; the configured production models are paid. Enforce budgets at each provider account. |
 | `DAILY_GENERATION_LIMIT` / `MAX_OUTPUT_TOKENS` | Defaults `20` / `5000`; lower if desired. |
 | `ENABLE_DENSE_RETRIEVAL` / `DEBUG` | `false` / `false` |
-| `PRIMARY_LITELLM_MODEL` / `PRIMARY_LLM_API_KEY` | The one pinned model and server-only secret used by every governed AI tool. |
+| `PRIMARY_LITELLM_MODEL` / `PRIMARY_LLM_API_KEY` | GPT route and server-only secret. |
+| `SECONDARY_LITELLM_MODEL` / `SECONDARY_LLM_API_KEY` | Claude route and server-only secret. |
+| `REVIEWER_LITELLM_MODEL` / `REVIEWER_LLM_API_KEY` | Gemini route and server-only secret. The legacy prefix is retained for deployment compatibility. |
 
 The trusted migration machine additionally needs `SYNC_DATABASE_URL` using `postgresql+psycopg` and the actual session pooler port 5432. Use `sslmode=verify-full` with the Supabase CA certificate when available. This URL is not needed in the deployed runtime. Seed model routing using the same provider configuration as production. Leave source-path variables unset in Vercel so packaged assets resolve correctly.
 

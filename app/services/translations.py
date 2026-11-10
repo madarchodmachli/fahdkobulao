@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.db.models import AIRun, Chunk, LocalizationProfile, ModelConfig, Run, TranslationJob, TranslationSegment, ChatMessage
 from app.domain.schemas import AIRunRequest, TranslationCreate, TranslationJobResult, TranslationJobUpdate, TranslationSegmentResult
-from app.services.ai_config import PINNED_MODEL_CONFIG_KEY
 from app.services.ai_gateway import runAI
 from app.services.llm_gateway import generation_parameters, safe_provider_message
 from app.services.output_validation import adapted_text
@@ -65,11 +64,15 @@ def audit_translation(source: str, translated: str, finish_reason: str | None = 
 
 
 async def _ready_model(session: AsyncSession, model_id: UUID | None = None) -> ModelConfig:
-    model = (await session.execute(select(ModelConfig).where(
-        ModelConfig.config_key == PINNED_MODEL_CONFIG_KEY
-    ))).scalar_one_or_none()
+    query = select(ModelConfig)
+    query = (
+        query.where(ModelConfig.id == model_id)
+        if model_id is not None
+        else query.where(ModelConfig.config_key == "primary")
+    )
+    model = (await session.execute(query)).scalar_one_or_none()
     if model is None or not model.enabled or not model.available or model.role != "generator":
-        raise HTTPException(422, "The pinned generation model is unavailable")
+        raise HTTPException(422, "The selected generation model is unavailable")
     try:
         generation_parameters(model.parameters, model.litellm_model)
     except (ValueError, TypeError):
@@ -261,7 +264,7 @@ async def process_next_segment(session: AsyncSession, job_id: UUID) -> Translati
             mode="adapt_chapter",
             chapter_number=segment.section_order,
             source_text=segment.source_text,
-        ))
+        ), model_config_id=job.model_config_id)
         audit_row = await session.get(AIRun, execution.run_id)
         translated = adapted_text(execution.text, audit_row.assembled_prompt_text if audit_row else "")
         finish_reason = execution.finish_reason

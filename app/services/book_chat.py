@@ -129,7 +129,7 @@ async def send_message(session: AsyncSession, thread_id: UUID, request: ChatMess
             mode="discuss",
             source_text=rendered,
             request=request.content.strip(),
-        ))
+        ), model_config_id=thread.model_config_id)
         assistant.ai_run_id = execution.run_id
         assistant.content = execution.text.strip()
         assistant.status = execution.status

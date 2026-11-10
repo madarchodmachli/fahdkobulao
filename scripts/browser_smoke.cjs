@@ -39,7 +39,11 @@ const fs = require("node:fs");
       case "/sections": data = [{section_id: "foreword", section_order: 1, display_title: "Foreword", chunk_count: 1, page_start: 1, page_end: 2}]; break;
       case "/sections/foreword/passages": data = [{chunk_id: "test-chunk", section_id: "foreword", section_title: "Foreword", chunk_index: 0, page_start: 1, page_end: 2, text: "The complete original source passage is visible here."}]; break;
       case "/profiles": data = [{id: "neutral", name: "Neutral Roman Urdu", description: "Clear, natural language.", enabled: true, rules: {script: "latin"}}]; break;
-      case "/models": data = [1, 2].map((n) => ({id: n === 1 ? modelId : "33333333-3333-4333-8333-333333333333", display_name: "Test model " + n, enabled: true, available: true, role: "generator", parameters: {free_tier: true}})); break;
+      case "/models": data = [
+        {id: modelId, display_name: "GPT test model"},
+        {id: "33333333-3333-4333-8333-333333333333", display_name: "Claude test model"},
+        {id: "99999999-9999-4999-8999-999999999999", display_name: "Gemini test model"},
+      ].map(model => ({...model, enabled: true, available: true, role: "generator", parameters: {free_tier: false}})); break;
       case "/generate": generation = true; assert.ok(request.headers()["idempotency-key"]); data = result; break;
       case "/compare": data = {retrieved_chunk_ids: ["test-chunk"], results: [result, result]}; break;
       case "/runs": data = [promptRun]; break;
@@ -81,6 +85,9 @@ const fs = require("node:fs");
   if (skipSetupGate) await page.goto(base);
   else await page.reload();
   await page.locator("#generate-button:not([disabled])").waitFor();
+  assert.equal(await page.locator("#adapt-model").isVisible(), true);
+  assert.equal(await page.locator("#adapt-model option").count(), 3);
+  assert.deepEqual(await page.locator("#adapt-model option").allTextContents(), ["GPT test model", "Claude test model", "Gemini test model"]);
   const outputDir = path.resolve("exports/browser-check"); fs.mkdirSync(outputDir, {recursive: true});
   await page.screenshot({path: path.join(outputDir, "desktop.png"), fullPage: true});
   await page.locator("#generate-button").click();
