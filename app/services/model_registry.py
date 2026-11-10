@@ -21,7 +21,7 @@ async def seed_models(session: AsyncSession) -> None:
     source = load_yaml(get_settings().models_config_path)
     configured_keys = {item["config_key"] for item in source.get("models", [])}
     for item in source.get("models", []):
-        model_id = environment_value(item["litellm_model_env"])
+        model_id = (item.get("litellm_model") or environment_value(item.get("litellm_model_env", ""))).strip()
         key_available = bool(environment_value(item["api_key_env"]))
         model = (await session.execute(select(ModelConfig).where(ModelConfig.config_key == item["config_key"]))).scalar_one_or_none()
         values = {

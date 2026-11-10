@@ -50,9 +50,9 @@ Docker remains an optional local path: configure `.env`, then `docker compose up
 
 ## Model configuration
 
-Set `PRIMARY_LITELLM_MODEL` and `PRIMARY_LLM_API_KEY` for GPT, `SECONDARY_LITELLM_MODEL` and `SECONDARY_LLM_API_KEY` for Claude, and `REVIEWER_LITELLM_MODEL` and `REVIEWER_LLM_API_KEY` for Gemini. Adapt lets the owner choose among available models; every selection receives the same verified Localization Harness. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in the provider dashboard.
+Set `PRIMARY_LLM_API_KEY` for the selectable GPT-6.1 Terra and GPT-5.6 Sol routes, and `SECONDARY_LLM_API_KEY` for the selectable Claude Sonnet 5.5 and Claude Opus 5 routes. Model identifiers and high-reasoning parameters are pinned in `models.yaml`; every selection receives the same verified Localization Harness. Provider keys stay server-side. Use provider-side budgets and inspect actual billing in the provider dashboard.
 
-Existing model parameters intentionally survive reseeding; update them via authenticated `PUT /models/{id}`. Rerun `scripts.seed` to refresh environment-backed routing.
+The governed model IDs and generation parameters are restored from `models.yaml` whenever the registry is seeded. Rerun `scripts.seed` to refresh routing after a configuration change.
 
 On Vercel, add the provider variables, redeploy, then open **Settings & API → Sync environment** and use **Test** for the pinned connection.
 

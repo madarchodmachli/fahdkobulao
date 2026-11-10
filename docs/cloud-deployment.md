@@ -62,9 +62,8 @@ Use the generated `*.vercel.app` address; a custom domain is optional. Keep Flui
 | `FREE_ONLY_MODE` | `false`; the pinned production model is paid. Enforce budgets at the provider account. |
 | `DAILY_GENERATION_LIMIT` / `MAX_OUTPUT_TOKENS` | Defaults `20` / `5000`; lower if desired. |
 | `ENABLE_DENSE_RETRIEVAL` / `DEBUG` | `false` / `false` |
-| `PRIMARY_LITELLM_MODEL` / `PRIMARY_LLM_API_KEY` | Primary GPT model and server-only secret. |
-| `SECONDARY_LITELLM_MODEL` / `SECONDARY_LLM_API_KEY` | Selectable Claude model and server-only secret. |
-| `REVIEWER_LITELLM_MODEL` / `REVIEWER_LLM_API_KEY` | Selectable Gemini model and server-only secret. |
+| `PRIMARY_LLM_API_KEY` | Server-only secret shared by the pinned GPT-6.1 Terra and GPT-5.6 Sol routes. |
+| `SECONDARY_LLM_API_KEY` | Server-only secret shared by the pinned Claude Sonnet 5.5 and Claude Opus 5 routes. |
 
 The trusted migration machine additionally needs `SYNC_DATABASE_URL` using `postgresql+psycopg` and the actual session pooler port 5432. Use `sslmode=verify-full` with the Supabase CA certificate when available. This URL is not needed in the deployed runtime. Seed model routing using the same provider configuration as production. Leave source-path variables unset in Vercel so packaged assets resolve correctly.
 

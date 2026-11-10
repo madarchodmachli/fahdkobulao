@@ -39,7 +39,12 @@ const fs = require("node:fs");
       case "/sections": data = [{section_id: "foreword", section_order: 1, display_title: "Foreword", chunk_count: 1, page_start: 1, page_end: 2}]; break;
       case "/sections/foreword/passages": data = [{chunk_id: "test-chunk", section_id: "foreword", section_title: "Foreword", chunk_index: 0, page_start: 1, page_end: 2, text: "The complete original source passage is visible here."}]; break;
       case "/profiles": data = [{id: "neutral", name: "Neutral Roman Urdu", description: "Clear, natural language.", enabled: true, rules: {script: "latin"}}]; break;
-      case "/models": data = [1, 2].map((n) => ({id: n === 1 ? modelId : "33333333-3333-4333-8333-333333333333", display_name: "Test model " + n, enabled: true, available: true, role: "generator", parameters: {free_tier: true}})); break;
+      case "/models": data = [
+        [modelId, "GPT-6.1 Terra · Adaptation"],
+        ["33333333-3333-4333-8333-333333333333", "GPT-5.6 Sol · Adaptation · High"],
+        ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "Claude Sonnet 5.5 · Adaptation · High"],
+        ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "Claude Opus 5 · Adaptation"],
+      ].map(([id, display_name]) => ({id, display_name, enabled: true, available: true, role: "generator", parameters: {free_tier: false}})); break;
       case "/generate": generation = true; assert.ok(request.headers()["idempotency-key"]); data = result; break;
       case `/adaptations/${runId}/revise`:
         revisionCreated = true; assert.ok(request.headers()["idempotency-key"]); assert.ok(request.postDataJSON().instruction);
@@ -84,6 +89,12 @@ const fs = require("node:fs");
   if (skipSetupGate) await page.goto(base);
   else await page.reload();
   await page.locator("#generate-button:not([disabled])").waitFor();
+  assert.deepEqual(await page.locator("#adapt-model option").allTextContents(), [
+    "GPT-6.1 Terra · Adaptation",
+    "GPT-5.6 Sol · Adaptation · High",
+    "Claude Sonnet 5.5 · Adaptation · High",
+    "Claude Opus 5 · Adaptation",
+  ]);
   const outputDir = path.resolve("exports/browser-check"); fs.mkdirSync(outputDir, {recursive: true});
   await page.screenshot({path: path.join(outputDir, "desktop.png"), fullPage: true});
   await page.locator("#generate-button").click();

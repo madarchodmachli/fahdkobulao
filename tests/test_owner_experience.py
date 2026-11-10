@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import yaml
+
 
 def test_adapt_ui_is_section_model_and_generate_only():
     html = Path("app/web/index.html").read_text(encoding="utf-8")
@@ -25,3 +27,22 @@ def test_revision_ui_calls_audited_revision_endpoint():
     script = Path("app/web/app.js").read_text(encoding="utf-8")
     assert "/adaptations/${encodeURIComponent(run.run_id)}/revise" in script
     assert "same verified harness" in script
+
+
+def test_adaptation_registry_pins_the_four_owner_selected_models():
+    models = yaml.safe_load(Path("models.yaml").read_text(encoding="utf-8"))["models"]
+    assert [(model["config_key"], model["display_name"], model["litellm_model"]) for model in models] == [
+        ("primary", "GPT-6.1 Terra · Adaptation", "openai/gpt-6.1-terra"),
+        ("sol_high", "GPT-5.6 Sol · Adaptation · High", "openai/gpt-5.6-sol"),
+        ("sonnet_high", "Claude Sonnet 5.5 · Adaptation · High", "anthropic/claude-sonnet-5-5"),
+        ("opus_5", "Claude Opus 5 · Adaptation", "anthropic/claude-opus-5"),
+    ]
+    assert [model["api_key_env"] for model in models] == [
+        "PRIMARY_LLM_API_KEY", "PRIMARY_LLM_API_KEY", "SECONDARY_LLM_API_KEY", "SECONDARY_LLM_API_KEY",
+    ]
+    for model in models:
+        assert model["role"] == "generator"
+        assert model["enabled"] is True
+        assert model["parameters"]["reasoning_effort"] == "high"
+        assert "temperature" not in model["parameters"]
+        assert "top_p" not in model["parameters"]
