@@ -18,8 +18,8 @@ from app.domain.schemas import (
 )
 
 BASE_PATH = PROJECT_ROOT / "prompts/harness/base.md"
-BASE_VERSION = 2
-BASE_SEED_SHA256 = "41ae732e1b598e3ad40bc8c3e9c0d0ddaa2883896a45f09c59b794e8495cce88"
+BASE_VERSION = 3
+BASE_SEED_SHA256 = "0de15a4c108a89f17b7d639b2acd2c9e3e7bcd6811c54f6ec53835e47f66bfc0"
 OWNER_ADDENDUM_SEPARATOR = "--- OWNER ADDENDUM (version {version}) ---"
 OWNER_ID = "owner"
 

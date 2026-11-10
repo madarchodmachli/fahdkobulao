@@ -144,12 +144,7 @@ def prompt_snapshot(text=None):
 
 
 def valid_output():
-    paragraph = "Tum source ki har baat ko bilkul usi sequence mein samajh sakti ho aur tamam aham details yahan mehfooz rehti hain."
-    return (
-        "A. Complete adapted chapter\n\n" + paragraph +
-        "\n\nB. Editorial change log\n\nKoi meaningful tabdeeli nahin."
-        "\n\nC. Fidelity report\n\nMeaning preserve hua."
-    )
+    return "Tum source ki har baat ko bilkul usi sequence mein samajh sakti ho aur tamam aham details yahan mehfooz rehti hain."
 
 
 @pytest.mark.asyncio
@@ -180,8 +175,8 @@ async def test_continuation_and_retry_keep_the_starting_prompt(monkeypatch):
     session = GatewaySession()
     snapshot = prompt_snapshot(BASE.read_text(encoding="utf-8") + "\n\n--- OWNER ADDENDUM (version 2) ---\nSTARTING PROMPT")
     responses = [
-        LLMResult(text="partial", model="test/model", raw_response={"finish_reason": "length"}),
-        LLMResult(text=" output", model="test/model", raw_response={"finish_reason": "stop"}),
+        LLMResult(text="یہ ", model="test/model", raw_response={"finish_reason": "length"}),
+        LLMResult(text="متن", model="test/model", raw_response={"finish_reason": "stop"}),
         LLMResult(text=valid_output(), model="test/model", raw_response={"finish_reason": "stop"}),
     ]
     systems = []

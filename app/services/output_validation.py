@@ -21,7 +21,7 @@ def contract_headings(base_text: str) -> dict[str, str]:
         match.group(1): match.group(2).strip()
         for match in re.finditer(r"(?m)^([ABC])\.\s+(.+?)\s*$", section.group(0))
     }
-    if set(headings) != {"A", "B", "C"}:
+    if headings and set(headings) != {"A", "B", "C"}:
         raise ValueError("Localization Harness section 24 does not define the A, B, and C headings")
     return headings
 
@@ -34,6 +34,8 @@ def _heading_pattern(letter: str, title: str) -> re.Pattern[str]:
 
 def split_contract(output: str, base_text: str) -> tuple[dict[str, str], dict[str, str]]:
     headings = contract_headings(base_text)
+    if not headings:
+        return headings, {"A": output.strip(), "B": "", "C": ""}
     matches = {letter: _heading_pattern(letter, title).search(output) for letter, title in headings.items()}
     if any(match is None for match in matches.values()):
         return headings, {}
@@ -92,7 +94,7 @@ def validate_adapt_chapter(output: str, source_text: str, base_text: str) -> dic
             section_a[start:disallowed.end() + 80],
         ))
 
-    for key in ("B", "C"):
+    for key in ("B", "C") if headings else ():
         title = headings[key]
         found = re.search(re.escape(title), section_a, re.I)
         if found:
@@ -151,7 +153,7 @@ def validate_adapt_chapter(output: str, source_text: str, base_text: str) -> dic
             ", ".join(missing_markers[:25]),
         ))
 
-    if not section_c.strip():
+    if headings and not section_c.strip():
         warnings.append(_issue("empty_fidelity_report", "Section C is empty", headings["C"]))
 
     return {
