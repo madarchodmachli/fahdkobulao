@@ -36,7 +36,7 @@ def test_adaptation_registry_pins_the_owner_selected_text_models():
         ("sol_high", "GPT-5.6 Sol · Adaptation · High", "openai/gpt-5.6-sol"),
         ("sonnet_high", "Claude Sonnet 5.5 · Adaptation · High", "anthropic/claude-sonnet-5-5"),
         ("opus_5_6", "Claude Opus 5.6 · Adaptation", "anthropic/claude-opus-5-6"),
-        ("gemini_carbon", "Gemini 4 Carbon · Adaptation · Low", "gemini/gemini-4-carbon"),
+        ("gemini_carbon", "Gemini 4 Carbon · Adaptation · High", "gemini/gemini-4-carbon"),
     ]
     assert [model["api_key_env"] for model in models] == [
         "PRIMARY_LLM_API_KEY", "PRIMARY_LLM_API_KEY", "SECONDARY_LLM_API_KEY", "SECONDARY_LLM_API_KEY",
@@ -45,7 +45,7 @@ def test_adaptation_registry_pins_the_owner_selected_text_models():
     for model in models:
         assert model["role"] == "generator"
         assert model["enabled"] is True
-        expected_effort = "low" if model["config_key"] in {"primary", "gemini_carbon"} else "high"
+        expected_effort = "low" if model["config_key"] == "primary" else "high"
         assert model["parameters"]["reasoning_effort"] == expected_effort
         assert "temperature" not in model["parameters"]
         assert "top_p" not in model["parameters"]

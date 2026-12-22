@@ -50,7 +50,7 @@ models:
       timeout: 240
       free_tier: false
   - config_key: gemini_carbon
-    display_name: Gemini 4 Carbon · Adaptation · Low
+    display_name: Gemini 4 Carbon · Adaptation · High
     litellm_model: gemini/gemini-4-carbon
     api_key_env: REVIEWER_LLM_API_KEY
     api_base_env: REVIEWER_LLM_API_BASE
@@ -58,7 +58,7 @@ models:
     priority: 50
     enabled: true
     parameters:
-      reasoning_effort: low
+      reasoning_effort: high
       max_tokens: 5000
-      timeout: 240
+      timeout: 380
       free_tier: false

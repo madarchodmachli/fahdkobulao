@@ -32,7 +32,7 @@ from app.services.output_validation import adapted_text
 from app.services.retrieval import retrieve_section
 from app.services.system_prompt import buildSystemPrompt
 
-REQUEST_TIMEOUT_SECONDS = 270.0
+REQUEST_TIMEOUT_SECONDS = 400.0
 
 
 async def assemble_context(session: AsyncSession, request: AdaptationRequest) -> ContextPack:

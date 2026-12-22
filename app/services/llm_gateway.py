@@ -7,7 +7,7 @@ from typing import Any
 from app.core.config import get_settings
 from app.core.exceptions import ProviderError
 
-MAX_ATTEMPT_SECONDS = 240.0
+MAX_ATTEMPT_SECONDS = 380.0
 ALLOWED_PARAMETERS = {
     "temperature", "top_p", "max_tokens", "max_completion_tokens", "seed", "frequency_penalty",
     "presence_penalty", "stop", "response_format", "reasoning_effort", "timeout", "free_tier",

@@ -3,7 +3,7 @@
   "framework": "fastapi",
   "functions": {
     "api/index.py": {
-      "maxDuration": 300,
+      "maxDuration": 450,
       "excludeFiles": "{.env,.env.*,.venv/**,.git/**,.github/**,.pytest_cache/**,**/__pycache__/**,**/*.pyc,tests/**,docs/**,scripts/**,migrations/**,app/ui/**,data/source/**,exports/**,postgres_data/**,**/*.pdf,**/*.zip}"
     }
   },
