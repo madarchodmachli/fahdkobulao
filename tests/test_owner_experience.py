@@ -35,7 +35,7 @@ def test_adaptation_registry_pins_the_owner_selected_text_models():
         ("primary", "GPT-6.3 Astra · Adaptation", "openai/gpt-6.3-astra"),
         ("sol_high", "GPT-5.6 Sol · Adaptation · High", "openai/gpt-5.6-sol"),
         ("sonnet_high", "Claude Sonnet 5.5 · Adaptation · High", "anthropic/claude-sonnet-5-5"),
-        ("opus_5", "Claude Opus 5 · Adaptation", "anthropic/claude-opus-5"),
+        ("opus_5_6", "Claude Opus 5.6 · Adaptation", "anthropic/claude-opus-5-6"),
         ("gemini_argon", "Gemini 4 Argon · Adaptation · High", "gemini/gemini-4-argon"),
     ]
     assert [model["api_key_env"] for model in models] == [
