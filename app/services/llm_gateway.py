@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 from app.core.config import get_settings
+from app.core.exceptions import ProviderError
 
-MAX_ATTEMPT_SECONDS = 75.0
+MAX_ATTEMPT_SECONDS = 240.0
 ALLOWED_PARAMETERS = {
     "temperature", "top_p", "max_tokens", "max_completion_tokens", "seed", "frequency_penalty",
     "presence_penalty", "stop", "response_format", "reasoning_effort", "timeout", "free_tier",
@@ -14,6 +16,8 @@ ALLOWED_PARAMETERS = {
 
 def safe_provider_message(exc: BaseException) -> str:
     """Provider exceptions can contain authorization headers, URLs and prompt text."""
+    if isinstance(exc, ProviderError):
+        return str(exc)
     status = getattr(exc, "status_code", None)
     if isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower():
         return "The model provider timed out. Retry or select another model."
@@ -22,6 +26,21 @@ def safe_provider_message(exc: BaseException) -> str:
     if status == 429:
         return "The model provider rate limit or quota was reached. Retry later."
     return "The model provider could not complete the request. Check its configuration and try again."
+
+
+SECRET_PATTERN = re.compile(r"(?i)bearer\s+\S+|\b(?:sk-|AIza)[\w*-]+|https?://\S+|\b(?:api[_-]?key|token)=\S+")
+
+
+def detailed_provider_message(exc: BaseException, model: str, seconds: float, limit: float | None) -> str:
+    """Owner-facing diagnosis with credentials and URLs removed."""
+    detail = SECRET_PATTERN.sub("[redacted]", " ".join(str(exc).split()))[:400]
+    status = getattr(exc, "status_code", None)
+    return (
+        f"{safe_provider_message(exc)} "
+        f"[model={model} | error={type(exc).__name__} | http={status or 'none'} | "
+        f"failed after {seconds:.1f}s | per-call limit {limit or 'none'}s] "
+        f"Provider detail: {detail or 'none returned'}"
+    )
 
 
 def generation_parameters(parameters: dict[str, Any] | None, model_name: str | None = None) -> dict[str, Any]:

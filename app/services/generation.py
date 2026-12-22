@@ -32,7 +32,7 @@ from app.services.output_validation import adapted_text
 from app.services.retrieval import retrieve_section
 from app.services.system_prompt import buildSystemPrompt
 
-REQUEST_TIMEOUT_SECONDS = 230.0
+REQUEST_TIMEOUT_SECONDS = 270.0
 
 
 async def assemble_context(session: AsyncSession, request: AdaptationRequest) -> ContextPack:
@@ -136,6 +136,7 @@ async def run_adaptation(
     await session.flush()
     await session.commit()
     run_id = run.id
+    stage = "loading source and instructions"
     try:
         async with asyncio.timeout(max(0.001, deadline - perf_counter())):
             context = fixed_context or await assemble_context(session, request)
@@ -144,20 +145,29 @@ async def run_adaptation(
             await _persist_retrieved(session, run.id, context)
             run.status = "generating"
             await session.commit()
+            stage = "waiting for the model (includes any validation retry)"
             execution = await runAI(session, AIRunRequest(
                 mode="adapt_chapter",
                 source_text=source_text,
                 draft_text=draft_text,
                 request=revision_instruction,
             ), model_config_id=request.model_config_id)
+            stage = "saving the result"
             run.ai_run_id = execution.run_id
             run.output_title = context.target_title
             run.output_text = execution.text if execution.status == "completed" else None
             run.candidate_output = execution.text
             run.validation_details = execution.validation
             run.status = "completed" if execution.status == "completed" else execution.status
-            run.error_type = None if execution.status == "completed" else "validation_error"
-            run.error_message = None if execution.status == "completed" else "AI output did not pass prompt-governance validation"
+            run.error_type = None
+            run.error_message = None
+            if execution.status == "incomplete":
+                run.error_type = "output_truncated"
+                run.error_message = "Output was still cut off after automatic continuations. Raise MAX_OUTPUT_TOKENS or lower reasoning_effort."
+            elif execution.status != "completed":
+                failures = "; ".join(str(item.get("message", item)) for item in execution.validation.get("hard_failures", []))
+                run.error_type = "validation_error"
+                run.error_message = f"AI output did not pass prompt-governance validation: {failures or 'see validation details'}"
             run.completed_at = datetime.now(UTC)
             run.latency_ms = int((perf_counter() - started) * 1000)
             for name in ("input_tokens", "output_tokens", "total_tokens", "estimated_cost_usd"):
@@ -183,7 +193,11 @@ async def run_adaptation(
             raise
         run.status = "provider_failed" if isinstance(exc, (TimeoutError, asyncio.TimeoutError)) else "failed"
         run.error_type = "request_timeout" if isinstance(exc, (TimeoutError, asyncio.TimeoutError)) else getattr(exc, "error_type", "application_error")
-        run.error_message = str(exc)
+        if isinstance(exc, TimeoutError):
+            run.error_message = f"Total request limit of {REQUEST_TIMEOUT_SECONDS:.0f}s reached while {stage}. Use a shorter section or lower reasoning_effort."
+        else:
+            run.error_message = str(exc) or f"{type(exc).__name__} while {stage}"
+        run.metadata_json = {**(run.metadata_json or {}), "failed_stage": stage, "exception": type(exc).__name__}
         run.completed_at = datetime.now(UTC)
         run.latency_ms = int((perf_counter() - started) * 1000)
         await session.commit()

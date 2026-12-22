@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from time import perf_counter
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -16,7 +17,7 @@ from app.core.exceptions import PromptGovernanceError, ProviderError
 from app.db.models import AIRun, ModelConfig
 from app.domain.schemas import AIRunExecution, AIRunRequest, LLMResult, UsageMetrics
 from app.services.ai_config import MAX_CONTINUATIONS, PINNED_MODEL_CONFIG_KEY, TRUNCATION_FINISH_REASONS
-from app.services.llm_gateway import generation_parameters, safe_provider_message
+from app.services.llm_gateway import detailed_provider_message, generation_parameters, safe_provider_message
 from app.services.model_registry import resolve_credentials
 from app.services.output_validation import retry_failure_block, validate_adapt_chapter
 from app.services.system_prompt import buildSystemPrompt
@@ -93,6 +94,7 @@ async def _call_provider(
     parameters: dict[str, Any],
 ) -> LLMResult:
     api_key, api_base = resolve_credentials(model)
+    started = perf_counter()
     try:
         response = await acompletion(
             model=model.litellm_model,
@@ -105,7 +107,9 @@ async def _call_provider(
             **parameters,
         )
     except Exception as exc:
-        raise ProviderError(safe_provider_message(exc)) from exc
+        message = detailed_provider_message(exc, model.litellm_model, perf_counter() - started, parameters.get("timeout"))
+        logger.error("Provider call failed: %s", message)
+        raise ProviderError(message) from exc
     choices = _value(response, "choices", [])
     if not choices:
         raise ProviderError("Provider response did not contain a completion")

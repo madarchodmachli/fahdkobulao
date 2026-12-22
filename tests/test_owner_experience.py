@@ -32,7 +32,7 @@ def test_revision_ui_calls_audited_revision_endpoint():
 def test_adaptation_registry_pins_the_owner_selected_text_models():
     models = yaml.safe_load(Path("models.yaml").read_text(encoding="utf-8"))["models"]
     assert [(model["config_key"], model["display_name"], model["litellm_model"]) for model in models] == [
-        ("primary", "GPT-6.1 Terra · Adaptation", "openai/gpt-6.1-terra"),
+        ("primary", "GPT-6.3 Astra · Adaptation", "openai/gpt-6.3-astra"),
         ("sol_high", "GPT-5.6 Sol · Adaptation · High", "openai/gpt-5.6-sol"),
         ("sonnet_high", "Claude Sonnet 5.5 · Adaptation · High", "anthropic/claude-sonnet-5-5"),
         ("opus_5", "Claude Opus 5 · Adaptation", "anthropic/claude-opus-5"),
@@ -45,6 +45,6 @@ def test_adaptation_registry_pins_the_owner_selected_text_models():
     for model in models:
         assert model["role"] == "generator"
         assert model["enabled"] is True
-        assert model["parameters"]["reasoning_effort"] == "high"
+        assert model["parameters"]["reasoning_effort"] == ("low" if model["config_key"] == "primary" else "high")
         assert "temperature" not in model["parameters"]
         assert "top_p" not in model["parameters"]

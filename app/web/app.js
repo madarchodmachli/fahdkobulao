@@ -19,10 +19,12 @@ function toast(message) {
 }
 async function api(path, options = {}) {
   const response = await fetch(path, {credentials: "same-origin", ...options, headers: {"Content-Type": "application/json", ...options.headers}});
-  const data = await response.json().catch(() => ({}));
+  const raw = await response.text();
+  let data = {};
+  try { data = JSON.parse(raw); } catch {}
   if (!response.ok) {
     if (response.status === 401) { $("workspace").hidden = true; $("auth-screen").hidden = false; }
-    const detail = data.error?.message || data.detail || "The request could not be completed.";
+    const detail = data.error?.message || data.detail || `Request failed with HTTP ${response.status}: ${raw.slice(0, 300) || "empty response"}`;
     const error = new Error(typeof detail === "string" ? detail : "Please check the form values and try again.");
     error.status = response.status; error.payload = data; throw error;
   }
@@ -142,7 +144,13 @@ function resultView(run) {
   const view = node("article", null, "run-result");
   const top = node("div", null, "run-topline"); top.append(node("span", run.model_name || "Adaptation", "tiny-label"), node("span", run.status.replaceAll("_", " "), "badge" + (run.exportable ? "" : " warn")));
   view.append(top, node("h2", run.title || (run.exportable ? "Your adaptation" : "This run needs attention")));
-  if (run.error) view.append(node("p", run.error.message, "notice"));
+  if (run.error) {
+    const box = node("div", null, "run-error"); box.setAttribute("role", "alert");
+    box.append(node("strong", run.error.type.replaceAll("_", " ")), node("p", run.error.message));
+    if (run.metadata?.failed_stage) box.append(node("p", `Stage: ${run.metadata.failed_stage}`));
+    box.append(node("code", `Run ID: ${run.run_id}`));
+    view.append(box);
+  }
   const prose = node("div", null, "run-prose");
   if (run.exportable && run.provenance?.length) run.provenance.forEach(p => prose.append(node("p", p.paragraph_text)));
   else prose.append(node("p", run.output_markdown || run.candidate_output || "No output was saved."));

@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     db_ssl_root_cert: str | None = Field(default_factory=lambda: _local("app/certs/supabase-ca-2021.crt"))
     free_only_mode: bool = False
     embedding_free_tier: bool = False
-    max_output_tokens: int = Field(default=5000, ge=256, le=12000)
+    max_output_tokens: int = Field(default=8192, ge=256, le=12000)
     daily_generation_limit: int = Field(default=20, ge=0, le=200)
 
     @property
