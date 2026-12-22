@@ -44,7 +44,7 @@ const fs = require("node:fs");
         ["33333333-3333-4333-8333-333333333333", "GPT-5.6 Sol · Adaptation · High"],
         ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "Claude Sonnet 5.5 · Adaptation · High"],
         ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "Claude Opus 5.6 · Adaptation"],
-        ["cccccccc-cccc-4ccc-8ccc-cccccccccccc", "Gemini 4 Argon · Adaptation · High"],
+        ["cccccccc-cccc-4ccc-8ccc-cccccccccccc", "Gemini 4 Carbon · Adaptation · Medium"],
       ].map(([id, display_name]) => ({id, display_name, enabled: true, available: true, role: "generator", parameters: {free_tier: false}})); break;
       case "/generate": generation = true; assert.ok(request.headers()["idempotency-key"]); data = result; break;
       case `/adaptations/${runId}/revise`:
@@ -95,7 +95,7 @@ const fs = require("node:fs");
     "GPT-5.6 Sol · Adaptation · High",
     "Claude Sonnet 5.5 · Adaptation · High",
     "Claude Opus 5.6 · Adaptation",
-    "Gemini 4 Argon · Adaptation · High",
+    "Gemini 4 Carbon · Adaptation · Medium",
   ]);
   const outputDir = path.resolve("exports/browser-check"); fs.mkdirSync(outputDir, {recursive: true});
   await page.screenshot({path: path.join(outputDir, "desktop.png"), fullPage: true});
